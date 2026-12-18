@@ -65,7 +65,7 @@ All settings live in `dev/.env` (see `dev/.env.example`). Common options:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `INSTALL_OPENEVEREST` | `true` | Install the released OpenEverest core. |
-| `OPENEVEREST_VERSION` | `2.0.0-alpha.1` | Core chart version to install. |
+| `OPENEVEREST_VERSION` | `2.0.0-alpha.2` | Core chart version to install. |
 | `PROVIDER_NAMESPACE` | `default` | Namespace for the provider + operator. |
 | `ENABLE_SEAWEEDFS` | `false` | Deploy SeaweedFS + a `BackupStorage` CR for backups. |
 | `K8S_CONTEXT` | _(unset)_ | Restrict Tilt to a specific Kubernetes context. |
@@ -76,11 +76,11 @@ All settings live in `dev/.env` (see `dev/.env.example`). Common options:
 > resolution skips — it would install v1, whose CRDs a v2 provider cannot use.
 > A range such as `>=2.0.0-0 <3.0.0` does not help either: SemVer sorts
 > pre-release labels alphabetically, so `2.0.0-dev.4` ranks above
-> `2.0.0-alpha.1`. Move it together with the core version in `go.mod`.
+> `2.0.0-alpha.2`. Move it together with the core version in `go.mod`.
 >
 > While `go.mod` requires a commit of core `main` whose contract has changed since
 > the last release, the chart's stamp is a development value, such as
-> `2.0.0-alpha.1.next`, and no released core serves this provider: the chart
+> `2.0.0-alpha.2.next`, and no released core serves this provider: the chart
 > refuses to install on one, and the provider would stay unready there. Run the
 > core from that commit instead (`make openeverest-ref` prints it), as described
 > below.
