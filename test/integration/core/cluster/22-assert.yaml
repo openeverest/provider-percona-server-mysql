@@ -9,6 +9,14 @@ spec:
     engine:
       type: mysql
       replicas: 5
+      service:
+        serviceType: LoadBalancer
+        annotations:
+          test-annotation: "engine-lb"
+        loadBalancerService:
+          sourceRanges:
+            - "172.16.0.0/12"
+            - "192.168.1.101"
     proxy:
       type: haproxy
       replicas: 1
@@ -31,6 +39,22 @@ metadata:
 spec:
   mysql:
     size: 5
+    exposePrimary:
+      enabled: true
+      type: LoadBalancer
+      annotations:
+        test-annotation: "engine-lb"
+      loadBalancerSourceRanges:
+        - "172.16.0.0/12"
+        - "192.168.1.101/32"
+    expose:
+      enabled: true
+      type: LoadBalancer
+      annotations:
+        test-annotation: "engine-lb"
+      loadBalancerSourceRanges:
+        - "172.16.0.0/12"
+        - "192.168.1.101/32"
   proxy:
     haproxy:
       expose:
