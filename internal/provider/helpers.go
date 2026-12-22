@@ -4,6 +4,7 @@ import (
 	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
+	corev1 "k8s.io/api/core/v1"
 
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
@@ -73,7 +74,7 @@ func serviceExposeFromComponent(svc *corev1alpha1.Service) psv1.ServiceExpose {
 		Type:        svc.ServiceType,
 		Annotations: svc.Annotations,
 	}
-	if svc.LoadBalancerService != nil {
+	if svc.ServiceType == corev1.ServiceTypeLoadBalancer && svc.LoadBalancerService != nil {
 		ranges := svc.LoadBalancerService.SourceRanges.NormalizedSourceRanges()
 		if len(ranges) > 0 {
 			expose.LoadBalancerSourceRanges = []string(ranges)
