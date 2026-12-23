@@ -90,7 +90,7 @@ func applyMonitoring(c *controller.Context, cluster *psv1.PerconaServerMySQL, pr
 	if err := applyPMM(c, cluster, live, required.Integrations[pmmIntegration]); err != nil {
 		return err
 	}
-	return applyMetricsExporter(cluster, live, required.Metrics, providerSpec)
+	return applyMetricsExporter(c, cluster, live, required.Metrics, providerSpec)
 }
 
 // applyPMM renders spec.pmm from the Instance's pmm binding, turns PMM off
