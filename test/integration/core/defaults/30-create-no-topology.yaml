@@ -6,4 +6,6 @@ spec:
   providerRef:
     name: percona-server-mysql
   components:
-    engine: {}
+    engine:
+      storage:
+        size: 25Gi

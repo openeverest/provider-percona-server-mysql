@@ -129,7 +129,7 @@ func TestApplyOrchestrator(t *testing.T) {
 		assert.True(t, cr.Spec.Orchestrator.Enabled)
 		assert.False(t, cr.Spec.Unsafe.Orchestrator)
 		assert.Equal(t, defaultOrchestratorReplicas, cr.Spec.Orchestrator.Size)
-		assert.Equal(t, limits("", "512Mi"), cr.Spec.Orchestrator.Resources)
+		assert.Empty(t, cr.Spec.Orchestrator.Resources, "capacity is never defaulted")
 		assert.Equal(t, defaultSchedulingPolicy(podComponentOrchestrator).Affinity, cr.Spec.Orchestrator.Affinity.Advanced)
 		assert.NotNil(t, cr.Spec.Toolkit)
 	})

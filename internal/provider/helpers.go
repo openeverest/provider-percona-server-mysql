@@ -5,7 +5,6 @@ import (
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	corev1 "k8s.io/api/core/v1"
-
 )
 
 // allowAnyLayout turns off the operator's opinions on what a production
@@ -73,21 +72,19 @@ func serviceExposeFromComponent(svc *corev1alpha1.Service) psv1.ServiceExpose {
 }
 
 // componentPodSpec builds the operator pod spec of a component that runs:
-// its replicas (defaultReplicas when unset), resources (defaultResources
-// when absent) and scheduling policy (the default for podComponent's pods
-// when absent).
+// its replicas (defaultReplicas when unset), resources (none when absent)
+// and scheduling policy (the default for podComponent's pods when absent).
 func componentPodSpec(
 	comp corev1alpha1.ComponentSpec,
 	image string,
 	defaultReplicas int32,
-	defaultResources corev1.ResourceRequirements,
 	podComponent string,
 ) psv1.PodSpec {
 	ps := psv1.PodSpec{
 		Size: replicasOr(comp, defaultReplicas),
 		ContainerSpec: psv1.ContainerSpec{
 			Image:     image,
-			Resources: resourcesOr(comp, defaultResources),
+			Resources: resources(comp),
 		},
 	}
 	applySchedulingPolicy(&ps, schedulingPolicyOr(comp, podComponent))

@@ -5,14 +5,14 @@ metadata:
   name: core-defaults
 spec:
   description: |
-    A minimal Instance (engine: {} and nothing else) per topology gets the
-    provider's default values (spec 015 §4.13), which are frozen from this
-    provider's first release built for OpenEverest v2.0.0: 3 MySQL nodes
-    with a 1 CPU / 3Gi limit and 25Gi of storage, a proxy of 3 nodes
-    (MySQL Router at 200m / 256Mi on group replication, HAProxy at
-    200m / 200Mi on async), 3 Orchestrator nodes at 512Mi on async,
-    preferred anti-affinity, and the finalizers that delete the volumes with
-    the Instance. An absent proxy or orchestrator is deployed as if {}, and
+    A minimal Instance per topology, an engine with only its storage size,
+    gets the provider's shape defaults (spec 015), which are frozen from this
+    provider's first release built for OpenEverest v2.0.0: 3 MySQL nodes, a
+    proxy of 3 nodes (MySQL Router on group replication, HAProxy on async),
+    3 Orchestrator nodes on async, preferred anti-affinity, and the
+    finalizers that delete the volumes with the Instance. Capacity is never
+    defaulted: the storage size is required, and no component gets requests
+    or limits. An absent proxy or orchestrator is deployed as if {}, and
     replicas: 0 opts out of it. An Instance without a topology is a
     group-replication cluster.
     The Percona operator is scaled to 0 so only the provider's output is
@@ -69,6 +69,14 @@ spec:
             file: 40-create-opt-out.yaml
         - assert:
             file: 40-assert.yaml
+
+    - name: storage-size-required
+      try:
+        - script:
+            content: kubectl apply --dry-run=server -n $NAMESPACE -f 50-missing-storage-size.yaml
+            check:
+              ($error != null): true
+              (contains($stderr, 'spec.components[engine].storage.size')): true
 
     # The operator, scaled to 0, cannot run its finalizers.
     - name: delete-instances

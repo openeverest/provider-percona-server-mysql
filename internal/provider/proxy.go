@@ -91,7 +91,7 @@ func applyProxy(cr *psv1.PerconaServerMySQL, inst *corev1alpha1.Instance, spec *
 		return fmt.Errorf("cannot resolve image for %q type %q", common.ComponentProxy, proxyType)
 	}
 
-	pod := componentPodSpec(proxy, image, defaultProxyReplicas, proxyResources(proxy, topology), podComponentProxy)
+	pod := componentPodSpec(proxy, image, defaultProxyReplicas, podComponentProxy)
 	configuration, err := proxyConfigurationFromComponent(proxy)
 	if err != nil {
 		return err

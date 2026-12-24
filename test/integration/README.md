@@ -18,7 +18,7 @@ test/
     .chainsaw.yaml             # Shared chainsaw configuration (timeouts, reports)
     core/cluster/              # Create, scale, affinity, Service type, delete
     core/admission/            # Admission webhook: denials, ratcheting, warnings
-    core/defaults/             # Minimal Instance per topology gets the default values
+    core/defaults/             # Minimal Instance per topology gets the shape defaults
     core/tls/                  # Certificate secret wiring, CA on the connection secret, validation
     backup/datasource/         # Backup and in-place restore (operator status simulated)
     monitoring/pmm/            # PMM MonitoringDestination/Binding mapped onto spec.pmm

@@ -59,8 +59,8 @@ func TestValidate(t *testing.T) {
 	v := validationtest.New(t, New(), providerSpecPath)
 
 	tests := []struct {
-		name    string
-		fixture string
+		name     string
+		fixture  string
 		mutate   func(*corev1alpha1.Instance)
 		want     []string
 		warnings []string
@@ -104,12 +104,27 @@ func TestValidate(t *testing.T) {
 			want: []string{"spec.components[proxy].storage"},
 		},
 		{
-			name:    "engine without replicas, resources or storage",
+			name:    "engine without replicas or resources",
 			fixture: groupReplicationFixture,
 			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
 				c.Replicas = nil
-				c.Storage = nil
+				c.Resources = nil
 			}),
+			warnings: []string{engineNoMemoryLimitWarning},
+		},
+		{
+			name:    "engine without storage: its size is required",
+			fixture: groupReplicationFixture,
+			mutate:  component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) { c.Storage = nil }),
+			want:    []string{"spec.components[engine].storage.size"},
+		},
+		{
+			name:    "engine storage without a size",
+			fixture: asyncFixture,
+			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
+				c.Storage = &corev1alpha1.Storage{StorageClass: new("fast")}
+			}),
+			want: []string{"spec.components[engine].storage.size"},
 		},
 		{
 			name:    "zero engine replicas",
@@ -131,6 +146,7 @@ func TestValidate(t *testing.T) {
 			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
 				c.Resources = &corev1.ResourceRequirements{}
 			}),
+			warnings: []string{engineNoMemoryLimitWarning},
 		},
 		{
 			name:    "engine request above its limit",

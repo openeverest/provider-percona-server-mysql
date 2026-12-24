@@ -4,30 +4,33 @@ import (
 	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
 
-// Every value Sync uses for a field the Instance leaves unset (spec 015
-// §4.13). The same values are the uiSchema defaultValues and the defaults:
-// blocks in definition/topologies/*/topology.yaml, and TestDefaultSourcesAgree
-// checks that the three agree. They are frozen from this provider's first
-// release built for OpenEverest v2.0.0 until the release that declares them
-// as Provider defaults, which must reproduce them exactly: changing one would
-// resize or reschedule running databases.
+// Shape defaults: the values Sync uses for a structural field the Instance
+// leaves unset (spec 015). The same values are the uiSchema
+// defaultValues and the defaults: blocks in
+// definition/topologies/*/topology.yaml, and TestDefaultSourcesAgree checks
+// that they agree. They are frozen from this provider's first release built
+// for OpenEverest v2.0.0: changing one would reshape or reschedule running
+// databases.
 //
-// Every core-typed group of every component is defaultable: when absent it
-// gets the value below, and {} means "none", which the default never
-// overrides. resources and schedulingPolicy are atomic: {} means no requests
-// or limits, and no placement rules (not even the operator's own
-// anti-affinity). storage is defaulted per leaf, so storage: {} still gets
-// the default size, and storageClass is never defaulted.
+// Capacity is never defaulted, because it depends on the user's data and
+// load. The engine's storage.size is required (Validate). resources left out
+// or {} mean no requests or limits, on every component. The CLI and UI size
+// an Instance from the default ClusterInstancePreset of its topology
+// (charts/provider-percona-server-mysql/values.yaml), which the uiSchema
+// pre-fills equal.
 //
-// The proxy (both topologies) and the orchestrator (async) are deployed with
-// their defaults when absent, as if {}: the Percona operator treats running
-// without them as unsafe. replicas: 0 is the explicit opt-out.
+// schedulingPolicy is the provider's documented placement: absent gets
+// defaultSchedulingPolicy, and {} means no placement rules at all (not even
+// the operator's own anti-affinity).
+//
+// The proxy (both topologies) and the orchestrator (async) are deployed when
+// absent, as if {}: the Percona operator treats running without them as
+// unsafe. replicas: 0 is the explicit opt-out.
 //
 // spec.components.*.service is never defaulted: its absence means "not
 // exposed".
@@ -40,40 +43,6 @@ const (
 	defaultProxyReplicas        int32 = 3
 	defaultOrchestratorReplicas int32 = 3
 )
-
-// Defaults set limits only: Kubernetes copies a missing request from its
-// limit.
-var (
-	defaultEngineStorageSize = resource.MustParse("25Gi")
-
-	// defaultEngineResources is v1 MySQL's "small" size for MySQL 8.4.
-	defaultEngineResources = limits("1", "3Gi")
-	// defaultAsyncProxyResources is v1 MySQL's HAProxy size: async's
-	// default proxy is HAProxy. It applies whatever the proxy type.
-	defaultAsyncProxyResources = limits("200m", "200Mi")
-	// defaultGroupReplicationProxyResources is a development floor for MySQL
-	// Router, groupreplication's default proxy, which v1 did not have. The
-	// memory is the 256M the Percona operator's sample cr.yaml (and its e2e
-	// suite) gives Router, in binary units; the CPU, which Percona leaves
-	// unset, is HAProxy's. It applies whatever the proxy type.
-	defaultGroupReplicationProxyResources = limits("200m", "256Mi")
-	// defaultOrchestratorResources is the memory limit of the Percona
-	// operator's sample cr.yaml (512M, in binary units). Percona sets no CPU.
-	defaultOrchestratorResources = limits("", "512Mi")
-)
-
-// limits returns resource requirements with the given limits and no
-// requests. An empty value is left out.
-func limits(cpu, memory string) corev1.ResourceRequirements {
-	list := corev1.ResourceList{}
-	if cpu != "" {
-		list[corev1.ResourceCPU] = resource.MustParse(cpu)
-	}
-	if memory != "" {
-		list[corev1.ResourceMemory] = resource.MustParse(memory)
-	}
-	return corev1.ResourceRequirements{Limits: list}
-}
 
 // Pod labels the Percona operator puts on every pod it runs.
 const (
@@ -151,13 +120,13 @@ func optedOut(comp corev1alpha1.ComponentSpec) bool {
 	return comp.Replicas != nil && *comp.Replicas == 0
 }
 
-// resourcesOr returns the component's resources: def when the group is
-// absent, and exactly what the Instance sets otherwise, so {} means none.
-func resourcesOr(comp corev1alpha1.ComponentSpec, def corev1.ResourceRequirements) corev1.ResourceRequirements {
+// resources returns the component's resources. Absent and {} both mean no
+// requests or limits: capacity is never defaulted.
+func resources(comp corev1alpha1.ComponentSpec) corev1.ResourceRequirements {
 	if comp.Resources != nil {
 		return *comp.Resources
 	}
-	return *def.DeepCopy()
+	return corev1.ResourceRequirements{}
 }
 
 // schedulingPolicyOr returns the component's scheduling policy, or the
@@ -167,28 +136,4 @@ func schedulingPolicyOr(comp corev1alpha1.ComponentSpec, podComponent string) *c
 		return comp.SchedulingPolicy
 	}
 	return defaultSchedulingPolicy(podComponent)
-}
-
-// engineResources returns the engine's resources.
-func engineResources(engine corev1alpha1.ComponentSpec) corev1.ResourceRequirements {
-	return resourcesOr(engine, defaultEngineResources)
-}
-
-// engineStorageSize returns the engine's storage size, or the default when
-// storage or its size is unset. storage: {} decodes to a zero size, so it gets
-// the default size too.
-func engineStorageSize(engine corev1alpha1.ComponentSpec) resource.Quantity {
-	if engine.Storage != nil && !engine.Storage.Size.IsZero() {
-		return engine.Storage.Size
-	}
-	return defaultEngineStorageSize.DeepCopy()
-}
-
-// proxyResources returns the proxy's resources: the topology's default when
-// the group is absent, whatever the proxy type.
-func proxyResources(proxy corev1alpha1.ComponentSpec, topology string) corev1.ResourceRequirements {
-	if topology == common.TopologyGroupReplication {
-		return resourcesOr(proxy, defaultGroupReplicationProxyResources)
-	}
-	return resourcesOr(proxy, defaultAsyncProxyResources)
 }

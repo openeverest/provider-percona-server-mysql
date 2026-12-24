@@ -9,27 +9,25 @@
 # for detailed guidance.
 
 config:
-    # defaults: the value Sync uses when the Instance leaves a field unset
-    # (internal/provider/defaults.go), and the uiSchema defaultValue below;
-    # TestDefaultSourcesAgree checks that they agree. Frozen from this
-    # provider's first release built for OpenEverest v2.0.0 until
-    # provider-sdk compiles these blocks into Provider defaults (spec 015
-    # §4.13). Defaults set limits only: Kubernetes copies a missing request
-    # from its limit. resources and schedulingPolicy are atomic, and {} means
-    # none (no requests or limits; no placement rules). storage is per leaf,
-    # so storage: {} gets the default size. service is never defaulted.
+    # defaults: the shape values Sync uses when the Instance leaves a field
+    # unset (internal/provider/defaults.go), and the uiSchema defaultValue
+    # below; TestDefaultSourcesAgree checks that they agree. Frozen from this
+    # provider's first release built for OpenEverest v2.0.0.
+    #
+    # Capacity is never defaulted: engine storage.size is required, and
+    # resources left out (or {}) mean no requests or limits. The uiSchema's
+    # capacity pre-fills equal this topology's default ClusterInstancePreset
+    # (labelled openeverest.io/default-preset: "true", in the chart's
+    # values.yaml), which the CLI and UI use to size a new Instance.
     #
     # schedulingPolicy is v1's preferred anti-affinity, so that a minimal
     # Instance also schedules on a single-node cluster. matchLabelKeys
-    # narrows it to the pods of the same Instance.
+    # narrows it to the pods of the same Instance. {} means no placement
+    # rules. service is never defaulted.
     components:
         engine:
             defaults:
                 replicas: 3
-                resources:
-                    limits: {cpu: "1", memory: 3Gi}
-                storage:
-                    size: 25Gi
                 schedulingPolicy:
                     affinity:
                         podAntiAffinity:
@@ -46,13 +44,9 @@ config:
         # explicit opt-out.
         proxy:
             optional: true
-            # resources is sized for Router, the default type, and applies
-            # to HAProxy too.
             defaults:
                 type: router
                 replicas: 3
-                resources:
-                    limits: {cpu: 200m, memory: 256Mi}
                 schedulingPolicy:
                     affinity:
                         podAntiAffinity:

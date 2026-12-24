@@ -155,19 +155,20 @@ func (p *Provider) Sync(c *controller.Context) error {
 	}
 
 	cluster.Spec.MySQL.Size = replicasOr(engine, defaultEngineReplicas)
-	cluster.Spec.MySQL.Resources = engineResources(engine)
+	cluster.Spec.MySQL.Resources = resources(engine)
+	// Validate requires storage.size; capacity is never defaulted.
+	if engine.Storage == nil || engine.Storage.Size.IsZero() {
+		return fmt.Errorf("instance spec missing %q component storage.size", common.ComponentEngine)
+	}
 	cluster.Spec.MySQL.VolumeSpec = &psv1.VolumeSpec{
 		PersistentVolumeClaim: &corev1.PersistentVolumeClaimSpec{
 			Resources: corev1.VolumeResourceRequirements{
 				Requests: corev1.ResourceList{
-					corev1.ResourceStorage: engineStorageSize(engine),
+					corev1.ResourceStorage: engine.Storage.Size,
 				},
 			},
+			StorageClassName: engine.Storage.StorageClass,
 		},
-	}
-	if engine.Storage != nil && engine.Storage.StorageClass != nil {
-		cluster.Spec.MySQL.VolumeSpec.PersistentVolumeClaim.
-			StorageClassName = engine.Storage.StorageClass
 	}
 
 	applySchedulingPolicy(&cluster.Spec.MySQL.PodSpec, schedulingPolicyOr(engine, podComponentEngine))

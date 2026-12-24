@@ -8,4 +8,6 @@ spec:
   topology:
     type: groupreplication
   components:
-    engine: {}
+    engine:
+      storage:
+        size: 25Gi

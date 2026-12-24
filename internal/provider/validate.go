@@ -18,8 +18,8 @@ import (
 // the Instance matches the topologies, components, versions and parameter
 // schemas the Provider declares.
 func (p *Provider) Validate(in controller.ValidationInput) controller.ValidationResult {
-	var errs field.ErrorList
-	errs = append(errs, validateEngine(in.Instance)...)
+	engineErrs, warnings := validateEngine(in.Instance)
+	errs := engineErrs
 	orchErrs, orchWarnings := validateOrchestrator(in.Instance)
 	errs = append(errs, orchErrs...)
 	proxyErrs, proxyWarnings := validateProxy(in.Instance)
@@ -27,36 +27,54 @@ func (p *Provider) Validate(in controller.ValidationInput) controller.Validation
 	errs = append(errs, validateTLS(in.Instance)...)
 	errs = append(errs, validateTLSTransition(in.Instance, in.Old)...)
 	errs = append(errs, validateBackupScheduleNames(in.Instance.Spec.Backup)...)
-	return controller.ValidationResult{Errors: errs, Warnings: append(orchWarnings, proxyWarnings...)}
+	warnings = append(warnings, orchWarnings...)
+	warnings = append(warnings, proxyWarnings...)
+	return controller.ValidationResult{Errors: errs, Warnings: warnings}
 }
+
+// engineNoMemoryLimitWarning is the admission warning for an engine without
+// a memory limit.
+const engineNoMemoryLimitWarning = "spec.components[engine].resources sets no memory limit: the MySQL pods run without one, " +
+	"are among the first evicted under node memory pressure, and MySQL keeps its built-in buffer sizes; " +
+	"set resources.limits.memory, or start from a preset (kubectl get clusterinstancepresets)"
 
 // validateEngine checks the engine:
 //   - replicas are optional (Sync falls back to defaultEngineReplicas) but,
 //     when set, at least 1: the operator rejects a MySQL size of 0. Any other
 //     size is allowed (see allowAnyLayout);
-//   - resources that set anything must set limits.memory: the group replaces
-//     the default as a whole, and MySQL sizes its buffers from the memory
-//     limit, so without one it could take the whole node. {} (no requests or
-//     limits) stays allowed, and a CPU limit is never required;
+//   - storage.size is required: capacity is never defaulted;
+//   - resources are optional, and absent or {} mean no requests or limits
+//     (with a warning). Resources that set anything must set limits.memory,
+//     because MySQL sizes its buffers from the memory limit; a CPU limit is
+//     never required;
 //   - requests are within limits.
-func validateEngine(inst *corev1alpha1.Instance) field.ErrorList {
+func validateEngine(inst *corev1alpha1.Instance) (field.ErrorList, []string) {
 	engine, ok := inst.Spec.Components[common.ComponentEngine]
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	path := field.NewPath("spec", "components").Key(common.ComponentEngine)
 	var errs field.ErrorList
+	var warnings []string
 	if engine.Replicas != nil && *engine.Replicas < 1 {
 		errs = append(errs, field.Invalid(path.Child("replicas"), *engine.Replicas, "must be at least 1"))
 	}
-	if r := engine.Resources; r != nil && (len(r.Limits) > 0 || len(r.Requests) > 0) {
+	if engine.Storage == nil || engine.Storage.Size.IsZero() {
+		errs = append(errs, field.Required(path.Child("storage", "size"),
+			"set the size of each MySQL node's volume, for example 25Gi, or start from a preset (kubectl get clusterinstancepresets)"))
+	}
+	r := engine.Resources
+	switch {
+	case r == nil || (len(r.Limits) == 0 && len(r.Requests) == 0):
+		warnings = append(warnings, engineNoMemoryLimitWarning)
+	default:
 		if _, ok := r.Limits[corev1.ResourceMemory]; !ok {
 			errs = append(errs, field.Required(path.Child("resources", "limits", "memory"),
-				"resources replaces the default as a whole, so when it sets anything it must set a memory limit; "+
-					"set resources: {} for no requests or limits"))
+				"MySQL sizes its buffers from the memory limit, so resources that set anything must set one; "+
+					"leave resources out for no requests or limits"))
 		}
 	}
-	return append(errs, validateRequestsWithinLimits(engine, path)...)
+	return append(errs, validateRequestsWithinLimits(engine, path)...), warnings
 }
 
 // validateRequestsWithinLimits rejects a request above the limit of the

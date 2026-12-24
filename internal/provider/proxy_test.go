@@ -171,7 +171,7 @@ func TestApplyProxy(t *testing.T) {
 		assert.False(t, cr.Spec.Proxy.Router.Enabled)
 		assert.False(t, cr.Spec.Unsafe.Proxy)
 		assert.Equal(t, defaultProxyReplicas, cr.Spec.Proxy.HAProxy.Size)
-		assert.Equal(t, limits("200m", "200Mi"), cr.Spec.Proxy.HAProxy.Resources)
+		assert.Empty(t, cr.Spec.Proxy.HAProxy.Resources, "capacity is never defaulted")
 		assert.Equal(t, defaultSchedulingPolicy(podComponentProxy).Affinity, cr.Spec.Proxy.HAProxy.Affinity.Advanced)
 	})
 
@@ -185,7 +185,7 @@ func TestApplyProxy(t *testing.T) {
 		assert.True(t, cr.Spec.Proxy.Router.Enabled)
 		assert.False(t, cr.Spec.Proxy.HAProxy.Enabled)
 		assert.False(t, cr.Spec.Unsafe.Proxy)
-		assert.Equal(t, limits("200m", "256Mi"), cr.Spec.Proxy.Router.Resources)
+		assert.Empty(t, cr.Spec.Proxy.Router.Resources, "capacity is never defaulted")
 	})
 
 	t.Run("replicas 0 opts out and sets unsafe flag", func(t *testing.T) {

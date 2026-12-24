@@ -12,10 +12,9 @@ spec:
   mysql:
     clusterType: async
     size: 3
-    resources:
-      limits:
-        cpu: "1"
-        memory: 3Gi
+    # Capacity is never defaulted: no requests or limits.
+    (resources.limits == null): true
+    (resources.requests == null): true
     volumeSpec:
       persistentVolumeClaim:
         resources:
@@ -37,9 +36,8 @@ spec:
   orchestrator:
     enabled: true
     size: 3
-    resources:
-      limits:
-        memory: 512Mi
+    (resources.limits == null): true
+    (resources.requests == null): true
     affinity:
       advanced:
         podAntiAffinity:
@@ -57,10 +55,8 @@ spec:
     haproxy:
       enabled: true
       size: 3
-      resources:
-        limits:
-          cpu: 200m
-          memory: 200Mi
+      (resources.limits == null): true
+      (resources.requests == null): true
       affinity:
         advanced:
           podAntiAffinity:

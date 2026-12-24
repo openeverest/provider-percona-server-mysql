@@ -11,10 +11,9 @@ spec:
   mysql:
     clusterType: group-replication
     size: 3
-    resources:
-      limits:
-        cpu: "1"
-        memory: 3Gi
+    # Capacity is never defaulted: no requests or limits.
+    (resources.limits == null): true
+    (resources.requests == null): true
     volumeSpec:
       persistentVolumeClaim:
         resources:
@@ -39,10 +38,8 @@ spec:
     router:
       enabled: true
       size: 3
-      resources:
-        limits:
-          cpu: 200m
-          memory: 256Mi
+      (resources.limits == null): true
+      (resources.requests == null): true
       affinity:
         advanced:
           podAntiAffinity:

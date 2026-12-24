@@ -67,7 +67,7 @@ func applyOrchestrator(cr *psv1.PerconaServerMySQL, inst *corev1alpha1.Instance,
 
 	out := psv1.OrchestratorSpec{
 		Enabled: true,
-		PodSpec: componentPodSpec(orch, image, defaultOrchestratorReplicas, defaultOrchestratorResources, podComponentOrchestrator),
+		PodSpec: componentPodSpec(orch, image, defaultOrchestratorReplicas, podComponentOrchestrator),
 	}
 	if orch.Service != nil {
 		out.Expose = serviceExposeFromComponent(orch.Service)

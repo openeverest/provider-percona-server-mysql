@@ -167,7 +167,7 @@ func renderPMM(c *controller.Context, cluster *psv1.PerconaServerMySQL, rb contr
 		return nil, nil, fmt.Errorf("parameters of destination entry %s: %w", rb.Entry.Name, err)
 	}
 
-	resources, err := pmmResources(new(engineResources(c.Instance().Spec.Components[common.ComponentEngine])), pmmResourceRequirements(entry.Resources))
+	resources, err := pmmResources(c.Instance().Spec.Components[common.ComponentEngine].Resources, pmmResourceRequirements(entry.Resources))
 	if err != nil {
 		return nil, nil, fmt.Errorf("parameters of destination entry %s: %w", rb.Entry.Name, err)
 	}

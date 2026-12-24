@@ -155,8 +155,8 @@ Verify that the provider registered itself:
 kubectl get providers.core.openeverest.io percona-server-mysql
 ```
 
-Create an instance. This is the smallest one; everything left out gets the provider's
-default:
+Create an instance. This is the smallest one: the engine's storage size is the only value
+you must set, and everything else left out gets the provider's default:
 
 ```yaml
 apiVersion: core.openeverest.io/v1alpha1
@@ -167,20 +167,29 @@ spec:
   providerRef:
     name: percona-server-mysql
   components:
-    engine: {}
+    engine:
+      storage:
+        size: 25Gi
 ```
 
-It is a group-replication cluster of 3 MySQL nodes, each with a limit of 1 CPU and 3Gi of
-memory and a 25Gi volume, behind 3 MySQL Router nodes (200m / 256Mi). An async cluster
-gets 3 HAProxy nodes (200m / 200Mi) and 3 Orchestrator nodes (512Mi) instead. Pods prefer
-to run on different nodes but don't require it, so a single-node cluster with room for
-them (about 3.6 CPU and 9.8Gi) runs it too.
+It is a group-replication cluster of 3 MySQL nodes, each with a 25Gi volume, behind 3 MySQL
+Router nodes. An async cluster gets 3 HAProxy nodes and 3 Orchestrator nodes instead. Pods
+prefer to run on different nodes but don't require it, so a single-node cluster runs it too.
 
-- **Defaults set limits only:** Kubernetes copies a missing request from its limit.
-- **`resources` and `schedulingPolicy` replace the default as a whole.** `{}` means none:
-  no requests or limits, and no placement rules. Engine `resources` that set anything must
-  set `limits.memory`, and no request may be above its limit.
-- **`storage: {}` keeps the default size.** `storageClass` is never defaulted.
+- **Capacity is never defaulted.** The engine's `storage.size` is required, and
+  `resources` left out (or `{}`) mean no requests or limits, on every component. The
+  provider warns when the engine has no memory limit: its pods are then among the first
+  evicted under memory pressure, and MySQL keeps its built-in buffer sizes instead of
+  sizing them from the limit. Engine `resources` that set anything must set
+  `limits.memory`, and no request may be above its limit.
+- **Size from a preset.** The chart ships a default `ClusterInstancePreset` per topology,
+  labelled `openeverest.io/default-preset: "true"`, that the CLI and the UI use to fill in
+  a new Instance: 3 MySQL nodes at 1 CPU / 3Gi with 25Gi of storage, and 3 proxy nodes at
+  200m / 256Mi (MySQL Router, `ps-groupreplication-small`) or 200m / 200Mi (HAProxy,
+  `ps-async-small`). List them with `kubectl get clusterinstancepresets`; set `presets` in
+  the chart values to change them.
+- **`schedulingPolicy` replaces the default as a whole.** `{}` means no placement rules.
+  `storageClass` is never defaulted: the cluster's default StorageClass is used.
 - **The proxy and the async Orchestrator are deployed when left out**, as if `{}`,
   because the Percona operator treats running without them as unsafe. Set `replicas: 0`
   to run without one; the provider then warns that clients must reach MySQL directly, or

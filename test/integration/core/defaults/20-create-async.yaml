@@ -8,4 +8,6 @@ spec:
   topology:
     type: async
   components:
-    engine: {}
+    engine:
+      storage:
+        size: 25Gi
