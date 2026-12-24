@@ -1,0 +1,13 @@
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: defaults-async
+spec:
+  providerRef:
+    name: percona-server-mysql
+  topology:
+    type: async
+  components:
+    engine: {}
+    orchestrator: {}
+    proxy: {}

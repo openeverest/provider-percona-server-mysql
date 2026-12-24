@@ -13,8 +13,6 @@ import (
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
 
-const defaultProxySize int32 = 2
-
 func defaultProxyType(topology string) string {
 	if topology == common.TopologyGroupReplication {
 		return common.ProxyTypeRouter
@@ -100,6 +98,7 @@ func applyProxy(cr *psv1.PerconaServerMySQL, inst *corev1alpha1.Instance, spec *
 	}
 
 	pod := componentPodSpec(proxy, image, defaultProxySize)
+	pod.Resources = proxyResources(proxy, proxyType)
 	configuration, err := proxyConfigurationFromComponent(proxy)
 	if err != nil {
 		return err

@@ -199,7 +199,8 @@ Credentials, when the technology has any, are in the secret named by
 <!-- BEGIN GENERATED: topologies -->
 | Topology | Default | Description |
 |---|---|---|
-| `` | ✅ | |
+| `groupreplication` | ✅ | MySQL group replication behind MySQL Router (or HAProxy). Used when `spec.topology` is omitted. |
+| `async` | | Asynchronous replication managed by Orchestrator, behind HAProxy. |
 <!-- END GENERATED: topologies -->
 
 ## Versions

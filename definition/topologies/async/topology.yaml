@@ -9,10 +9,22 @@
 # for detailed guidance.
 
 config:
+    # defaults: the value Sync uses when the Instance leaves a field unset
+    # (internal/provider/defaults.go), and the uiSchema defaultValue below.
+    # Frozen from OpenEverest v2.0.0 GA until provider-sdk compiles these
+    # blocks into Provider defaults (spec 015 §4.13). resources is atomic and
+    # {} means no requests or limits; storage is per leaf, so storage: {}
+    # gets the default size. schedulingPolicy is never defaulted: {} means
+    # the same as leaving it out. service is never defaulted.
     components:
         engine:
             defaults:
                 replicas: 3
+                resources:
+                    limits: {cpu: "1", memory: 3Gi}
+                    requests: {cpu: "1", memory: 3Gi}
+                storage:
+                    size: 25Gi
         orchestrator:
             optional: true
             defaults:
@@ -21,7 +33,10 @@ config:
             optional: true
             defaults:
                 type: haproxy
-                replicas: 2
+                replicas: 3
+                resources:
+                    limits: {cpu: 200m, memory: 200Mi}
+                    requests: {cpu: 200m, memory: 200Mi}
 ui:
     sections:
         databaseVersion:
@@ -69,6 +84,7 @@ ui:
                 cpu:
                   fieldParams:
                     label: CPU Limit
+                    defaultValue: "1"
                     placeholder: 600m
                   path: spec.components.engine.resources.limits.cpu
                   uiType: text
@@ -79,6 +95,7 @@ ui:
                 memory:
                   fieldParams:
                     label: Memory Limit
+                    defaultValue: 3Gi
                     placeholder: 1Gi
                   path: spec.components.engine.resources.limits.memory
                   uiType: text
@@ -93,6 +110,7 @@ ui:
                 cpu:
                   fieldParams:
                     label: CPU Request
+                    defaultValue: "1"
                     placeholder: 600m
                   path: spec.components.engine.resources.requests.cpu
                   uiType: text
@@ -103,6 +121,7 @@ ui:
                 memory:
                   fieldParams:
                     label: Memory Request
+                    defaultValue: 3Gi
                     placeholder: 1Gi
                   path: spec.components.engine.resources.requests.memory
                   uiType: text
@@ -154,7 +173,7 @@ ui:
               path: spec.components.proxy.replicas
               fieldParams:
                 label: "Number of proxy nodes"
-                defaultValue: 2
+                defaultValue: 3
               validation:
                 min: 1
                 int: true
@@ -169,6 +188,7 @@ ui:
                   path: spec.components.proxy.resources.limits.cpu
                   fieldParams:
                     label: CPU Limit
+                    defaultValue: "200m"
                   validation:
                     regex:
                       pattern: '^([0-9]+m|[0-9]+(\.[0-9]{1,3})?)$'
@@ -179,6 +199,7 @@ ui:
                   path: spec.components.proxy.resources.limits.memory
                   fieldParams:
                     label: Memory Limit
+                    defaultValue: 200Mi
                   validation:
                     regex:
                       pattern: '^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei)$'
@@ -193,6 +214,7 @@ ui:
                   path: spec.components.proxy.resources.requests.cpu
                   fieldParams:
                     label: CPU Request
+                    defaultValue: "200m"
                   validation:
                     regex:
                       pattern: '^([0-9]+m|[0-9]+(\.[0-9]{1,3})?)$'
@@ -203,6 +225,7 @@ ui:
                   path: spec.components.proxy.resources.requests.memory
                   fieldParams:
                     label: Memory Request
+                    defaultValue: 200Mi
                   validation:
                     regex:
                       pattern: '^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei)$'

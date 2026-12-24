@@ -1,0 +1,8 @@
+apiVersion: ps.percona.com/v1
+kind: PerconaServerMySQL
+metadata:
+  name: defaults-no-topology
+spec:
+  mysql:
+    clusterType: group-replication
+    size: 3

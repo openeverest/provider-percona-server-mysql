@@ -102,6 +102,20 @@ func TestValidate(t *testing.T) {
 			want: []string{"spec.components[proxy].storage"},
 		},
 		{
+			name:    "engine without replicas, resources or storage",
+			fixture: groupReplicationFixture,
+			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
+				c.Replicas = nil
+				c.Storage = nil
+			}),
+		},
+		{
+			name:    "zero engine replicas",
+			fixture: groupReplicationFixture,
+			mutate:  component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) { c.Replicas = new(int32(0)) }),
+			want:    []string{"spec.components[engine].replicas"},
+		},
+		{
 			name:    "zero proxy replicas",
 			fixture: groupReplicationFixture,
 			mutate:  component(common.ComponentProxy, func(c *corev1alpha1.ComponentSpec) { c.Replicas = new(int32(0)) }),

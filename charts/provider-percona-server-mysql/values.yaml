@@ -139,23 +139,31 @@ openeverest:
 # The 'spec' field contains the full ClusterInstancePresetSpec.
 # Note: The provider shortName will be automatically added to each preset name.
 presets: []
-  # Example preset structure:
-  # - name: standalone
+  # Example preset structure. A preset is a named size, not the default: an
+  # Instance that names no preset gets the provider's defaults. This one is
+  # a single group-replication node for development:
+  # - name: dev
   #   enabled: true
   #   spec:
-  #     provider: percona-server-mysql
-  #     version: 1.0.0
+  #     providerRef:
+  #       name: percona-server-mysql
   #     topology:
-  #       type: standalone
+  #       type: groupreplication
   #     components:
   #       engine:
   #         replicas: 1
   #         resources:
   #           limits:
-  #             cpu: "1"
-  #             memory: 2Gi
+  #             cpu: 500m
+  #             memory: 1Gi
+  #           requests:
+  #             cpu: 500m
+  #             memory: 1Gi
   #         storage:
   #           size: 10Gi
+  #       proxy:
+  #         type: router
+  #         replicas: 1
 
 # -- Additional environment variables to set on the provider container
 extraEnv: []

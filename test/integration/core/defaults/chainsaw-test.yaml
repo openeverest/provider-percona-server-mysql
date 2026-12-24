@@ -1,0 +1,60 @@
+---
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: core-defaults
+spec:
+  description: |
+    A minimal Instance per topology gets the provider's default values
+    (spec 015 §4.13), which are frozen from OpenEverest v2.0.0 GA: 3 MySQL
+    nodes of 1 CPU / 3Gi with 25Gi of storage, 3 proxy nodes (MySQL Router
+    at 200m / 256Mi on group replication, HAProxy at 200m / 200Mi on async)
+    and 3 Orchestrator nodes on async. An Instance without a topology is a
+    group-replication cluster.
+    The Percona operator is scaled to 0 so only the provider's output is
+    checked, matching other integration suites.
+  catch:
+    - script:
+        content: kubectl -n $NAMESPACE get instance,ps.ps.percona.com -o yaml
+    - podLogs:
+        namespace: provider-system
+        selector: app.kubernetes.io/name=provider-percona-server-mysql
+        tail: 100
+  steps:
+    - name: scale-down-ps-operator
+      try:
+        - script:
+            content: |
+              kubectl -n provider-system scale deployment/provider-percona-server-mysql-ps-operator --replicas=0
+              kubectl -n provider-system wait --for=jsonpath='{.spec.replicas}'=0 deployment/provider-percona-server-mysql-ps-operator --timeout=60s
+              # Operator-created webhook has no endpoints once scaled to 0.
+              kubectl get validatingwebhookconfiguration -o name 2>/dev/null | while read -r name; do
+                case "$name" in
+                  # The provider's own Instance webhook.
+                  *.openeverest.io) ;;
+                  *percona-server-mysql*|*ps-operator*) kubectl delete "$name" --ignore-not-found ;;
+                esac
+              done
+        - assert:
+            file: 00-assert.yaml
+
+    - name: minimal-groupreplication
+      try:
+        - apply:
+            file: 10-create-groupreplication.yaml
+        - assert:
+            file: 10-assert.yaml
+
+    - name: minimal-async
+      try:
+        - apply:
+            file: 20-create-async.yaml
+        - assert:
+            file: 20-assert.yaml
+
+    - name: no-topology-is-groupreplication
+      try:
+        - apply:
+            file: 30-create-no-topology.yaml
+        - assert:
+            file: 30-assert.yaml

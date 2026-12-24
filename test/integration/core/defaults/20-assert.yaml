@@ -1,0 +1,36 @@
+apiVersion: ps.percona.com/v1
+kind: PerconaServerMySQL
+metadata:
+  name: defaults-async
+spec:
+  mysql:
+    clusterType: async
+    size: 3
+    resources:
+      limits:
+        cpu: "1"
+        memory: 3Gi
+      requests:
+        cpu: "1"
+        memory: 3Gi
+    volumeSpec:
+      persistentVolumeClaim:
+        resources:
+          requests:
+            storage: 25Gi
+  orchestrator:
+    enabled: true
+    size: 3
+  proxy:
+    haproxy:
+      enabled: true
+      size: 3
+      resources:
+        limits:
+          cpu: 200m
+          memory: 200Mi
+        requests:
+          cpu: 200m
+          memory: 200Mi
+    router:
+      enabled: false
