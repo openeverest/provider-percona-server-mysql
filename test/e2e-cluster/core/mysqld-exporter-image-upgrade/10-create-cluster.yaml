@@ -1,0 +1,35 @@
+# Async + HAProxy + one MySQL node is the smallest topology the operator
+# will actually start (see test/e2e-cluster/core/tls/10-create-cluster.yaml).
+# spec.monitoring.sources.metrics.policy: Always runs the mysqld_exporter
+# sidecar without needing a MonitoringBinding/MonitoringClass/
+# MonitoringDestination (core is not deployed in this suite).
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: ps-expimg
+spec:
+  providerRef:
+    name: percona-server-mysql
+  topology:
+    type: async
+  components:
+    engine:
+      type: mysql
+      replicas: 1
+      storage:
+        size: 1Gi
+      resources:
+        limits:
+          cpu: 600m
+          memory: 1Gi
+        requests:
+          cpu: 600m
+          memory: 1Gi
+    proxy:
+      type: haproxy
+      replicas: 1
+  monitoring:
+    sources:
+      metrics:
+        policy: Always
+

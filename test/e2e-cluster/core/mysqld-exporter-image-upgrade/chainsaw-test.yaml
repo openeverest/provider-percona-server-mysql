@@ -1,0 +1,231 @@
+---
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: core-mysqld-exporter-image-upgrade
+spec:
+  description: |
+    The mysqld_exporter sidecar image floats with the provider's own version
+    catalog rather than an Instance field the owner controls. When the live
+    cluster already runs an image that differs from the catalog's current
+    default -- as happens right after a provider upgrade bumps the default,
+    or when a cluster already carrying an older exporter is brought under
+    this provider -- Sync must not roll the engine pods on its own: it holds
+    the change behind spec.maintenance.approved and keeps the live image
+    until approved (see internal/provider/sidecar_images.go).
+    This suite creates a one-node cluster with metrics always on, directly
+    rewrites the live PerconaServerMySQL's sidecar image to simulate that
+    pre-existing state, and verifies: the engine pod only rolls once (for
+    that simulated rewrite itself, not for anything the provider does
+    afterwards), the image is held, status.pendingMaintenance carries the
+    action, and approving it is what makes the catalog's image take effect.
+  catch:
+    - script:
+        content: kubectl -n $NAMESPACE get instance,ps.ps.percona.com -o yaml
+    - podLogs:
+        namespace: provider-system
+        selector: app.kubernetes.io/name=provider-percona-server-mysql
+        tail: 100
+  steps:
+    - name: provider-operator-installed
+      try:
+        - assert:
+            file: 00-assert.yaml
+
+    - name: create-cluster
+      try:
+        - apply:
+            file: 10-create-cluster.yaml
+        - assert:
+            file: 10-assert.yaml
+      cleanup:
+        - script:
+            timeout: 120s
+            content: |
+              kubectl -n "${NAMESPACE}" get ps.ps.percona.com,pvc -o name 2>/dev/null | while read -r r; do
+                kubectl -n "${NAMESPACE}" patch "$r" --type merge -p '{"metadata":{"finalizers":[]}}' || true
+              done
+
+    - name: cluster-ready
+      try:
+        - assert:
+            timeout: 15m
+            file: 20-assert.yaml
+      catch:
+        - script:
+            content: |
+              kubectl -n "${NAMESPACE}" get pods,pvc,ps.ps.percona.com,instance -o wide
+              kubectl -n "${NAMESPACE}" describe pod -l app.kubernetes.io/component=database || true
+
+    - name: capture-initial-state
+      try:
+        - script:
+            timeout: 60s
+            content: |
+              set -e
+              WORKDIR="/tmp/ps-expimg-e2e-${NAMESPACE}"
+              rm -rf "${WORKDIR}" && mkdir -p "${WORKDIR}"
+
+              image=$(kubectl get ps.ps.percona.com/ps-expimg -n "${NAMESPACE}" \
+                -o jsonpath='{.spec.mysql.sidecars[?(@.name=="mysqld-exporter")].image}')
+              echo "initial sidecar image: ${image}"
+              test "${image}" = "prom/mysqld-exporter:v0.20.0"
+
+              uid=$(kubectl get pod -n "${NAMESPACE}" \
+                -l app.kubernetes.io/instance=ps-expimg,app.kubernetes.io/component=database \
+                -o jsonpath='{.items[0].metadata.uid}')
+              test -n "${uid}"
+              echo "${uid}" > "${WORKDIR}/initial-uid"
+              echo "initial mysql pod uid: ${uid}"
+
+    - name: simulate-a-pre-existing-different-image
+      try:
+        - script:
+            timeout: 5m
+            content: |
+              set -e
+              WORKDIR="/tmp/ps-expimg-e2e-${NAMESPACE}"
+              OLD_IMAGE="prom/mysqld-exporter:v0.17.2"
+
+              # A full JSON merge patch of spec.mysql.sidecars: merge patch
+              # replaces arrays wholesale, so this reproduces the exact
+              # container applyMetricsExporter renders (see
+              # internal/provider/metrics.go mysqldExporterContainer), with
+              # only the image changed -- simulating a cluster that was
+              # already running this older exporter build before today.
+              cat > "${WORKDIR}/old-sidecar-patch.json" <<EOF
+              {
+                "spec": {
+                  "mysql": {
+                    "sidecars": [
+                      {
+                        "name": "mysqld-exporter",
+                        "image": "${OLD_IMAGE}",
+                        "imagePullPolicy": "IfNotPresent",
+                        "args": ["--mysqld.address=127.0.0.1:3306", "--mysqld.username=monitor"],
+                        "env": [{
+                          "name": "MYSQLD_EXPORTER_PASSWORD",
+                          "valueFrom": {"secretKeyRef": {"name": "ps-expimg-secrets", "key": "monitor"}}
+                        }],
+                        "ports": [{"name": "metrics", "containerPort": 9104, "protocol": "TCP"}]
+                      }
+                    ]
+                  }
+                }
+              }
+              EOF
+              kubectl patch ps.ps.percona.com/ps-expimg -n "${NAMESPACE}" --type merge \
+                --patch-file "${WORKDIR}/old-sidecar-patch.json"
+
+              initial_uid="$(cat "${WORKDIR}/initial-uid")"
+              for i in $(seq 1 60); do
+                uid=$(kubectl get pod -n "${NAMESPACE}" \
+                  -l app.kubernetes.io/instance=ps-expimg,app.kubernetes.io/component=database \
+                  -o jsonpath='{.items[0].metadata.uid}')
+                image=$(kubectl get pod -n "${NAMESPACE}" \
+                  -l app.kubernetes.io/instance=ps-expimg,app.kubernetes.io/component=database \
+                  -o jsonpath='{.items[0].spec.containers[?(@.name=="mysqld-exporter")].image}')
+                if [ "${uid}" != "${initial_uid}" ] && [ "${image}" = "${OLD_IMAGE}" ]; then
+                  echo "${uid}" > "${WORKDIR}/adopted-uid"
+                  echo "mysql pod rolled once to pick up the simulated pre-existing image: uid=${uid}"
+                  exit 0
+                fi
+                sleep 3
+              done
+              echo "mysql pod never rolled to the simulated pre-existing image" >&2
+              kubectl get ps.ps.percona.com/ps-expimg -n "${NAMESPACE}" -o yaml >&2 || true
+              exit 1
+
+    - name: image-is-held-and-pod-does-not-roll-again
+      try:
+        - script:
+            timeout: 3m
+            content: |
+              set -e
+              WORKDIR="/tmp/ps-expimg-e2e-${NAMESPACE}"
+              OLD_IMAGE="prom/mysqld-exporter:v0.17.2"
+              adopted_uid="$(cat "${WORKDIR}/adopted-uid")"
+
+              # Give the provider plenty of reconcile cycles to prove it does
+              # NOT fight the held image or roll the pod a second time.
+              for i in $(seq 1 15); do
+                image=$(kubectl get ps.ps.percona.com/ps-expimg -n "${NAMESPACE}" \
+                  -o jsonpath='{.spec.mysql.sidecars[?(@.name=="mysqld-exporter")].image}')
+                if [ "${image}" != "${OLD_IMAGE}" ]; then
+                  echo "unexpected: the provider changed the held image to ${image} without approval" >&2
+                  exit 1
+                fi
+                uid=$(kubectl get pod -n "${NAMESPACE}" \
+                  -l app.kubernetes.io/instance=ps-expimg,app.kubernetes.io/component=database \
+                  -o jsonpath='{.items[0].metadata.uid}')
+                if [ "${uid}" != "${adopted_uid}" ]; then
+                  echo "unexpected: the mysql pod rolled again (uid ${adopted_uid} -> ${uid}) without approval" >&2
+                  exit 1
+                fi
+                sleep 4
+              done
+              echo "image held at ${OLD_IMAGE}, mysql pod uid unchanged (${adopted_uid}): no roll for an unapproved catalog bump"
+
+        - script:
+            timeout: 60s
+            content: |
+              set -e
+              WORKDIR="/tmp/ps-expimg-e2e-${NAMESPACE}"
+              count=$(kubectl get instance/ps-expimg -n "${NAMESPACE}" \
+                -o jsonpath='{.status.pendingMaintenance[*].approvalToken}' | wc -w | tr -d ' ')
+              test "${count}" = "1"
+
+              severity=$(kubectl get instance/ps-expimg -n "${NAMESPACE}" \
+                -o jsonpath='{.status.pendingMaintenance[0].severity}')
+              test "${severity}" = "Downtime"
+
+              description=$(kubectl get instance/ps-expimg -n "${NAMESPACE}" \
+                -o jsonpath='{.status.pendingMaintenance[0].description}')
+              echo "${description}" | grep -q "mysqld_exporter"
+              echo "${description}" | grep -q "prom/mysqld-exporter:v0.20.0"
+
+              token=$(kubectl get instance/ps-expimg -n "${NAMESPACE}" \
+                -o jsonpath='{.status.pendingMaintenance[0].approvalToken}')
+              test -n "${token}"
+              printf '%s' "${token}" > "${WORKDIR}/approval-token"
+              echo "held action: severity=${severity} token=${token}"
+
+    - name: approving-reapplies-the-catalog-image
+      try:
+        - script:
+            timeout: 3m
+            content: |
+              set -e
+              WORKDIR="/tmp/ps-expimg-e2e-${NAMESPACE}"
+              CATALOG_IMAGE="prom/mysqld-exporter:v0.20.0"
+              token="$(cat "${WORKDIR}/approval-token")"
+
+              kubectl patch instance/ps-expimg -n "${NAMESPACE}" --type merge \
+                -p "{\"spec\":{\"maintenance\":{\"approved\":\"${token}\"}}}"
+
+              for i in $(seq 1 45); do
+                image=$(kubectl get ps.ps.percona.com/ps-expimg -n "${NAMESPACE}" \
+                  -o jsonpath='{.spec.mysql.sidecars[?(@.name=="mysqld-exporter")].image}')
+                pending=$(kubectl get instance/ps-expimg -n "${NAMESPACE}" \
+                  -o jsonpath='{.status.pendingMaintenance}')
+                if [ "${image}" = "${CATALOG_IMAGE}" ] && [ -z "${pending}" ]; then
+                  echo "approved action applied: image is ${image}, no pending maintenance remains"
+                  exit 0
+                fi
+                sleep 4
+              done
+              echo "approval was never applied" >&2
+              kubectl get instance/ps-expimg -n "${NAMESPACE}" -o yaml >&2 || true
+              kubectl get ps.ps.percona.com/ps-expimg -n "${NAMESPACE}" -o yaml >&2 || true
+              exit 1
+
+    - name: cleanup
+      try:
+        - script:
+            timeout: 180s
+            content: |
+              WORKDIR="/tmp/ps-expimg-e2e-${NAMESPACE}"
+              kubectl delete instance/ps-expimg -n "$NAMESPACE" --ignore-not-found --wait=true --timeout=150s || true
+              rm -rf "${WORKDIR}" || true
+
+
