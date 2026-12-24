@@ -23,6 +23,7 @@ test/
     monitoring/pmm/            # PMM MonitoringDestination/Binding mapped onto spec.pmm
   e2e-cluster/
     core/tls/                  # Real operator: self-signed cert, verify the live TLS connection
+    core/mysqld-exporter-image-upgrade/  # Real operator: held sidecar image gating, no pod roll without approval
     datasource/backup/         # Real operator backup/restore against SeaweedFS
     monitoring/pmm/            # Real operator: spec.pmm and pmmservertoken
 ```
@@ -52,6 +53,7 @@ suites also need SeaweedFS (`kubectl apply -f dev/resources/seaweedfs.yaml`):
 ```bash
 make test-e2e-cluster
 make test-e2e-cluster-core-tls
+make test-e2e-cluster-core-mysqld-exporter-image-upgrade
 make test-e2e-cluster-datasource-backup
 make test-e2e-cluster-monitoring-pmm
 ```

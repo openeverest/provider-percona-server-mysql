@@ -402,6 +402,58 @@ func TestMetricsExporterSidecar(t *testing.T) {
 	assert.Equal(t, []corev1.ContainerPort{{Name: "metrics", ContainerPort: 9104, Protocol: corev1.ProtocolTCP}}, sidecar.Ports)
 }
 
+// monLiveClusterWithExporterImage is monLiveCluster with a single running
+// MySQL replica and the exporter sidecar pinned at image, simulating a
+// cluster that is already running the sidecar (e.g. adopted from before a
+// provider upgrade bumped the catalog default).
+func monLiveClusterWithExporterImage(image string) *psv1.PerconaServerMySQL {
+	cluster := monLiveCluster(true, true, true, false)
+	cluster.Spec.MySQL.Size = 1
+	cluster.Spec.MySQL.Sidecars[0].Image = image
+	return cluster
+}
+
+func TestMetricsExporterImageGatedOnAdoption(t *testing.T) {
+	t.Parallel()
+
+	entries := []corev1alpha1.InstanceMonitoringDestination{monEntry("prometheus", "prometheus")}
+	objs := []client.Object{monPrometheusBinding(), monPrometheusDestination(), monPrometheusClass(),
+		monLiveClusterWithExporterImage("prom/mysqld-exporter:v0.19.0")}
+
+	c := monitoringContext(t, entries, objs...)
+	cluster := monDesiredCluster()
+
+	require.NoError(t, applyMonitoring(c, cluster, &monTestProviderSpec))
+
+	require.Len(t, cluster.Spec.MySQL.Sidecars, 1)
+	assert.Equal(t, "prom/mysqld-exporter:v0.19.0", cluster.Spec.MySQL.Sidecars[0].Image,
+		"the running image is kept rather than rolled to the catalog default on its own")
+	require.Len(t, c.GetPendingMaintenance(), 1)
+	held := c.GetPendingMaintenance()[0]
+	assert.Equal(t, "mysqld_exporter-image-prom/mysqld-exporter:v0.20.0", held.ApprovalToken)
+	assert.Equal(t, controller.MaintenanceDowntime, held.Severity, "a single replica has no failover target")
+}
+
+func TestMetricsExporterImageApprovedUpdatesAfterAdoption(t *testing.T) {
+	t.Parallel()
+
+	entries := []corev1alpha1.InstanceMonitoringDestination{monEntry("prometheus", "prometheus")}
+	objs := []client.Object{monPrometheusBinding(), monPrometheusDestination(), monPrometheusClass(),
+		monLiveClusterWithExporterImage("prom/mysqld-exporter:v0.19.0")}
+
+	c := monitoringContext(t, entries, objs...)
+	c.Instance().Spec.Maintenance = &corev1alpha1.MaintenanceSpec{
+		Approved: "mysqld_exporter-image-prom/mysqld-exporter:v0.20.0",
+	}
+	cluster := monDesiredCluster()
+
+	require.NoError(t, applyMonitoring(c, cluster, &monTestProviderSpec))
+
+	require.Len(t, cluster.Spec.MySQL.Sidecars, 1)
+	assert.Equal(t, "prom/mysqld-exporter:v0.20.0", cluster.Spec.MySQL.Sidecars[0].Image)
+	assert.Empty(t, c.GetPendingMaintenance())
+}
+
 func TestPMMFollowsRequiredSources(t *testing.T) {
 	t.Parallel()
 

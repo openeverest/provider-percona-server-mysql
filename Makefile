@@ -238,6 +238,10 @@ test-e2e-cluster-core-tls: ## Run the TLS e2e-cluster test (requires a running P
 test-e2e-cluster-core-tls-issuer: ## Run the bring-your-own-CA TLS e2e-cluster test (requires a running PS operator; installs cert-manager if absent).
 	. ./test/vars.sh && chainsaw test --config ./test/e2e-cluster/.chainsaw.yaml ./test/e2e-cluster/core/tls-issuer
 
+.PHONY: test-e2e-cluster-core-mysqld-exporter-image-upgrade
+test-e2e-cluster-core-mysqld-exporter-image-upgrade: ## Run the mysqld_exporter image gating e2e-cluster test (requires a running PS operator).
+	. ./test/vars.sh && chainsaw test --config ./test/e2e-cluster/.chainsaw.yaml ./test/e2e-cluster/core/mysqld-exporter-image-upgrade
+
 .PHONY: load-image
 load-image: ## Import the provider image (IMG) into the k3d cluster.
 	k3d image import ${IMG} -c ${K3D_CLUSTER_NAME}
