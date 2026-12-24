@@ -40,6 +40,10 @@ spec:
       type: pmm
       parameters:
         monitoringConfigName: mc-pmm
+    # Async without Orchestrator, as this test was written for: an absent
+    # orchestrator is now deployed with its defaults.
+    orchestrator:
+      replicas: 0
     proxy:
       type: haproxy
       replicas: 1

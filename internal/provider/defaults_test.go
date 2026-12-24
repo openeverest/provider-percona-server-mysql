@@ -2,7 +2,11 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
@@ -12,7 +16,6 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/yaml"
 
@@ -25,32 +28,30 @@ import (
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
 
-func resources(cpu, memory string) corev1.ResourceRequirements {
-	return requestsEqualLimits(cpu, memory)
-}
+const topologiesDir = "../../definition/topologies"
 
 func TestEngineDefaults(t *testing.T) {
 	t.Parallel()
 
 	t.Run("replicas", func(t *testing.T) {
 		t.Parallel()
-		assert.Equal(t, int32(3), engineReplicas(corev1alpha1.ComponentSpec{}))
-		assert.Equal(t, int32(1), engineReplicas(corev1alpha1.ComponentSpec{Replicas: new(int32(1))}))
+		assert.Equal(t, int32(3), replicasOr(corev1alpha1.ComponentSpec{}, defaultEngineReplicas))
+		assert.Equal(t, int32(1), replicasOr(corev1alpha1.ComponentSpec{Replicas: new(int32(1))}, defaultEngineReplicas))
 	})
 
 	t.Run("resources", func(t *testing.T) {
 		t.Parallel()
-		set := resources("2", "8Gi")
-		limitsOnly := corev1.ResourceRequirements{Limits: set.Limits}
+		set := limits("2", "8Gi")
+		limitsAndRequests := corev1.ResourceRequirements{Limits: set.Limits, Requests: limits("1", "4Gi").Limits}
 		for _, tt := range []struct {
 			name      string
 			resources *corev1.ResourceRequirements
 			want      corev1.ResourceRequirements
 		}{
-			{name: "absent gets the default", want: resources("1", "3Gi")},
+			{name: "absent gets the default limits, no requests", want: limits("1", "3Gi")},
 			{name: "{} means none", resources: &corev1.ResourceRequirements{}, want: corev1.ResourceRequirements{}},
 			{name: "set is kept", resources: &set, want: set},
-			{name: "limits alone are not completed with default requests", resources: &limitsOnly, want: limitsOnly},
+			{name: "requests are kept as set", resources: &limitsAndRequests, want: limitsAndRequests},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
 				t.Parallel()
@@ -83,15 +84,15 @@ func TestEngineDefaults(t *testing.T) {
 func TestProxyResources(t *testing.T) {
 	t.Parallel()
 
-	set := resources("1", "1Gi")
+	set := limits("1", "1Gi")
 	for _, tt := range []struct {
 		name      string
 		topology  string
 		resources *corev1.ResourceRequirements
 		want      corev1.ResourceRequirements
 	}{
-		{name: "absent on async gets HAProxy's size", topology: common.TopologyAsync, want: resources("200m", "200Mi")},
-		{name: "absent on groupreplication gets Router's size", topology: common.TopologyGroupReplication, want: resources("200m", "256Mi")},
+		{name: "absent on async gets HAProxy's size", topology: common.TopologyAsync, want: limits("200m", "200Mi")},
+		{name: "absent on groupreplication gets Router's size", topology: common.TopologyGroupReplication, want: limits("200m", "256Mi")},
 		{name: "{} means none on async", topology: common.TopologyAsync, resources: &corev1.ResourceRequirements{}, want: corev1.ResourceRequirements{}},
 		{name: "{} means none on groupreplication", topology: common.TopologyGroupReplication, resources: &corev1.ResourceRequirements{}, want: corev1.ResourceRequirements{}},
 		{name: "set is kept", topology: common.TopologyGroupReplication, resources: &set, want: set},
@@ -103,66 +104,44 @@ func TestProxyResources(t *testing.T) {
 	}
 }
 
-func TestValidateRouterMemory(t *testing.T) {
-	t.Parallel()
-
-	withMemory := func(memory string) *corev1.ResourceRequirements {
-		return &corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse(memory)}}
-	}
-	for _, tt := range []struct {
-		name      string
-		proxyType string
-		resources *corev1.ResourceRequirements
-		want      []string
-	}{
-		{name: "Router with the default", proxyType: common.ProxyTypeRouter},
-		{name: "unset type is Router and gets the default", proxyType: ""},
-		{name: "Router at the minimum", proxyType: common.ProxyTypeRouter, resources: withMemory("256Mi")},
-		{name: "Router above the minimum", proxyType: common.ProxyTypeRouter, resources: withMemory("1Gi")},
-		{name: "Router with no limits ({})", proxyType: common.ProxyTypeRouter, resources: &corev1.ResourceRequirements{}},
-		{name: "Router below the minimum", proxyType: common.ProxyTypeRouter, resources: withMemory("200Mi"), want: []string{"spec.components[proxy].resources.limits.memory"}},
-		{name: "unset type below the minimum", proxyType: "", resources: withMemory("128Mi"), want: []string{"spec.components[proxy].resources.limits.memory"}},
-		{name: "HAProxy below Router's minimum", proxyType: common.ProxyTypeHAProxy, resources: withMemory("200Mi")},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			inst := instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
-				common.ComponentProxy: {Type: tt.proxyType, Resources: tt.resources},
-			})
-			var got []string
-			for _, err := range validateProxy(inst) {
-				got = append(got, err.Field)
-			}
-			assert.Equal(t, tt.want, got)
-		})
-	}
-
-	t.Run("a default below the minimum asks for resources", func(t *testing.T) {
-		t.Parallel()
-		errs := validateRouterMemory(corev1alpha1.ComponentSpec{Type: common.ProxyTypeRouter}, common.TopologyAsync, field.NewPath("spec", "components").Key(common.ComponentProxy))
-		require.Len(t, errs, 1)
-		assert.Equal(t, "spec.components[proxy].resources", errs[0].Field)
-		assert.Contains(t, errs[0].Detail, "256Mi")
-	})
-}
-
 func TestValidateEngine(t *testing.T) {
 	t.Parallel()
 
+	withLimits := func(cpu, memory string) *corev1.ResourceRequirements {
+		r := limits(cpu, memory)
+		return &r
+	}
 	for _, tt := range []struct {
-		name     string
-		replicas *int32
-		want     []string
+		name      string
+		replicas  *int32
+		resources *corev1.ResourceRequirements
+		want      []string
 	}{
 		{name: "unset is allowed: Sync defaults it"},
-		{name: "one is allowed", replicas: new(int32(1))},
-		{name: "zero is rejected", replicas: new(int32(0)), want: []string{"spec.components[engine].replicas"}},
-		{name: "negative is rejected", replicas: new(int32(-1)), want: []string{"spec.components[engine].replicas"}},
+		{name: "one replica is allowed", replicas: new(int32(1))},
+		{name: "zero replicas are rejected", replicas: new(int32(0)), want: []string{"spec.components[engine].replicas"}},
+		{name: "negative replicas are rejected", replicas: new(int32(-1)), want: []string{"spec.components[engine].replicas"}},
+		{name: "{} resources mean none", resources: &corev1.ResourceRequirements{}},
+		{name: "a memory limit alone is enough", resources: withLimits("", "2Gi")},
+		{name: "a CPU limit alone needs a memory limit", resources: withLimits("1", ""), want: []string{"spec.components[engine].resources.limits.memory"}},
+		{
+			name:      "requests alone need a memory limit",
+			resources: &corev1.ResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("1Gi")}},
+			want:      []string{"spec.components[engine].resources.limits.memory"},
+		},
+		{
+			name: "a request above its limit is rejected",
+			resources: &corev1.ResourceRequirements{
+				Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("2Gi")},
+				Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2")},
+			},
+			want: []string{"spec.components[engine].resources.requests.cpu"},
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			inst := instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
-				common.ComponentEngine: {Replicas: tt.replicas},
+				common.ComponentEngine: {Replicas: tt.replicas, Resources: tt.resources},
 			})
 			var got []string
 			for _, err := range validateEngine(inst) {
@@ -220,34 +199,45 @@ func volumeSize(t *testing.T, cluster *psv1.PerconaServerMySQL) string {
 	return size.String()
 }
 
-// TestSyncMinimalInstance checks the values a minimal Instance gets on each
-// topology: the GA values of spec 015 §4.13.
+// preferredAntiAffinity is the default placement of a component's pods.
+func preferredAntiAffinity(podComponent string) *psv1.PodAffinity {
+	return &psv1.PodAffinity{Advanced: defaultSchedulingPolicy(podComponent).Affinity}
+}
+
+// TestSyncMinimalInstance checks what a minimal Instance, engine: {} alone,
+// gets on each topology: the GA values of spec 015 §4.13, with the proxy and,
+// on async, the orchestrator deployed with their defaults.
 func TestSyncMinimalInstance(t *testing.T) {
 	t.Parallel()
 
+	minimal := func() map[string]corev1alpha1.ComponentSpec {
+		return map[string]corev1alpha1.ComponentSpec{common.ComponentEngine: {}}
+	}
+
 	t.Run("groupreplication is the default topology", func(t *testing.T) {
 		t.Parallel()
-		cluster := syncCluster(t, "", map[string]corev1alpha1.ComponentSpec{common.ComponentEngine: {}})
+		cluster := syncCluster(t, "", minimal())
 		assert.Equal(t, psv1.ClusterTypeGR, cluster.Spec.MySQL.ClusterType)
 	})
 
 	t.Run("groupreplication", func(t *testing.T) {
 		t.Parallel()
-		cluster := syncCluster(t, common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
-			common.ComponentEngine: {},
-			common.ComponentProxy:  {},
-		})
+		cluster := syncCluster(t, common.TopologyGroupReplication, minimal())
 
+		assert.Equal(t, []string{finalizerDeletePodsInOrder, finalizerDeleteMySQLPVC}, cluster.Finalizers)
 		assert.Equal(t, psv1.ClusterTypeGR, cluster.Spec.MySQL.ClusterType)
 		assert.Equal(t, int32(3), cluster.Spec.MySQL.Size)
-		assert.Equal(t, resources("1", "3Gi"), cluster.Spec.MySQL.Resources)
+		assert.Equal(t, limits("1", "3Gi"), cluster.Spec.MySQL.Resources)
 		assert.Equal(t, "25Gi", volumeSize(t, cluster))
+		assert.Equal(t, preferredAntiAffinity(podComponentEngine), cluster.Spec.MySQL.Affinity)
 
+		assert.False(t, cluster.Spec.Unsafe.Proxy)
 		require.NotNil(t, cluster.Spec.Proxy.Router)
 		assert.True(t, cluster.Spec.Proxy.Router.Enabled)
 		assert.False(t, cluster.Spec.Proxy.HAProxy.Enabled)
 		assert.Equal(t, int32(3), cluster.Spec.Proxy.Router.Size)
-		assert.Equal(t, resources("200m", "256Mi"), cluster.Spec.Proxy.Router.Resources)
+		assert.Equal(t, limits("200m", "256Mi"), cluster.Spec.Proxy.Router.Resources)
+		assert.Equal(t, preferredAntiAffinity(podComponentProxy), cluster.Spec.Proxy.Router.Affinity)
 	})
 
 	t.Run("haproxy on groupreplication gets the topology's resources", func(t *testing.T) {
@@ -260,86 +250,243 @@ func TestSyncMinimalInstance(t *testing.T) {
 		require.NotNil(t, cluster.Spec.Proxy.HAProxy)
 		assert.True(t, cluster.Spec.Proxy.HAProxy.Enabled)
 		assert.Equal(t, int32(3), cluster.Spec.Proxy.HAProxy.Size)
-		assert.Equal(t, resources("200m", "256Mi"), cluster.Spec.Proxy.HAProxy.Resources)
+		assert.Equal(t, limits("200m", "256Mi"), cluster.Spec.Proxy.HAProxy.Resources)
 	})
 
 	t.Run("async", func(t *testing.T) {
 		t.Parallel()
-		cluster := syncCluster(t, common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
-			common.ComponentEngine:       {},
-			common.ComponentOrchestrator: {},
-			common.ComponentProxy:        {},
-		})
+		cluster := syncCluster(t, common.TopologyAsync, minimal())
 
 		assert.Equal(t, psv1.ClusterTypeAsync, cluster.Spec.MySQL.ClusterType)
 		assert.Equal(t, int32(3), cluster.Spec.MySQL.Size)
-		assert.Equal(t, resources("1", "3Gi"), cluster.Spec.MySQL.Resources)
+		assert.Equal(t, limits("1", "3Gi"), cluster.Spec.MySQL.Resources)
 		assert.Equal(t, "25Gi", volumeSize(t, cluster))
+		assert.Equal(t, preferredAntiAffinity(podComponentEngine), cluster.Spec.MySQL.Affinity)
 
+		assert.False(t, cluster.Spec.Unsafe.Orchestrator)
 		assert.True(t, cluster.Spec.Orchestrator.Enabled)
 		assert.Equal(t, int32(3), cluster.Spec.Orchestrator.Size)
+		assert.Equal(t, limits("", "512Mi"), cluster.Spec.Orchestrator.Resources)
+		assert.Equal(t, preferredAntiAffinity(podComponentOrchestrator), cluster.Spec.Orchestrator.Affinity)
 
+		assert.False(t, cluster.Spec.Unsafe.Proxy)
 		require.NotNil(t, cluster.Spec.Proxy.HAProxy)
 		assert.True(t, cluster.Spec.Proxy.HAProxy.Enabled)
 		assert.False(t, cluster.Spec.Proxy.Router.Enabled)
 		assert.Equal(t, int32(3), cluster.Spec.Proxy.HAProxy.Size)
-		assert.Equal(t, resources("200m", "200Mi"), cluster.Spec.Proxy.HAProxy.Resources)
+		assert.Equal(t, limits("200m", "200Mi"), cluster.Spec.Proxy.HAProxy.Resources)
+		assert.Equal(t, preferredAntiAffinity(podComponentProxy), cluster.Spec.Proxy.HAProxy.Affinity)
+	})
+
+	t.Run("an absent component is the same as {}", func(t *testing.T) {
+		t.Parallel()
+		for _, topology := range []string{common.TopologyAsync, common.TopologyGroupReplication} {
+			every := map[string]corev1alpha1.ComponentSpec{
+				common.ComponentEngine: {},
+				common.ComponentProxy:  {},
+			}
+			if topology == common.TopologyAsync {
+				every[common.ComponentOrchestrator] = corev1alpha1.ComponentSpec{}
+			}
+			assert.Equal(t, syncCluster(t, topology, every).Spec, syncCluster(t, topology, minimal()).Spec, topology)
+		}
+	})
+
+	t.Run("replicas 0 opts out of the proxy and the orchestrator", func(t *testing.T) {
+		t.Parallel()
+		cluster := syncCluster(t, common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			common.ComponentEngine:       {},
+			common.ComponentOrchestrator: {Replicas: new(int32(0))},
+			common.ComponentProxy:        {Replicas: new(int32(0))},
+		})
+		assert.True(t, cluster.Spec.Unsafe.Proxy)
+		assert.False(t, cluster.Spec.Proxy.HAProxy.Enabled)
+		assert.False(t, cluster.Spec.Proxy.Router.Enabled)
+		assert.True(t, cluster.Spec.Unsafe.Orchestrator)
+		assert.False(t, cluster.Spec.Orchestrator.Enabled)
 	})
 }
 
-// TestSyncEmptyGroups checks what {} means for each core-typed group:
-// resources {} is "none", storage {} gets the default size, and
-// schedulingPolicy {} is the same as leaving it out.
+// TestSyncEmptyGroups checks what {} means for each core-typed group, all of
+// which are defaultable: resources {} and schedulingPolicy {} mean none, and
+// storage {} gets the default size.
 func TestSyncEmptyGroups(t *testing.T) {
+	t.Parallel()
+
+	none := &psv1.PodAffinity{TopologyKey: new(psv1.AffinityTopologyKeyNone)}
+	for _, topology := range []string{common.TopologyAsync, common.TopologyGroupReplication} {
+		t.Run(topology, func(t *testing.T) {
+			t.Parallel()
+
+			empty := func() corev1alpha1.ComponentSpec {
+				return corev1alpha1.ComponentSpec{
+					Resources:        &corev1.ResourceRequirements{},
+					SchedulingPolicy: &commonv1alpha1.SchedulingPolicy{},
+				}
+			}
+			engine := empty()
+			engine.Storage = &corev1alpha1.Storage{}
+			components := map[string]corev1alpha1.ComponentSpec{
+				common.ComponentEngine: engine,
+				common.ComponentProxy:  empty(),
+			}
+			if topology == common.TopologyAsync {
+				components[common.ComponentOrchestrator] = empty()
+			}
+			got := syncCluster(t, topology, components)
+
+			assert.Equal(t, corev1.ResourceRequirements{}, got.Spec.MySQL.Resources, "engine resources {} means none")
+			assert.Equal(t, none, got.Spec.MySQL.Affinity, "engine schedulingPolicy {} means none")
+			assert.Equal(t, "25Gi", volumeSize(t, got), "engine storage {} gets the default size")
+
+			proxy := got.Spec.Proxy.Router.PodSpec
+			if topology == common.TopologyAsync {
+				proxy = got.Spec.Proxy.HAProxy.PodSpec
+				assert.Equal(t, corev1.ResourceRequirements{}, got.Spec.Orchestrator.Resources, "orchestrator resources {} means none")
+				assert.Equal(t, none, got.Spec.Orchestrator.Affinity, "orchestrator schedulingPolicy {} means none")
+			}
+			assert.Equal(t, corev1.ResourceRequirements{}, proxy.Resources, "proxy resources {} means none")
+			assert.Equal(t, none, proxy.Affinity, "proxy schedulingPolicy {} means none")
+		})
+	}
+}
+
+// goDefaults returns, per component, the defaults Sync uses on a topology,
+// written as the partial ComponentSpec a defaults: block holds.
+func goDefaults(topology string) map[string]corev1alpha1.ComponentSpec {
+	out := map[string]corev1alpha1.ComponentSpec{
+		common.ComponentEngine: {
+			Replicas:         new(defaultEngineReplicas),
+			Resources:        new(defaultEngineResources),
+			Storage:          &corev1alpha1.Storage{Size: defaultEngineStorageSize},
+			SchedulingPolicy: defaultSchedulingPolicy(podComponentEngine),
+		},
+		common.ComponentProxy: {
+			Type:             defaultProxyType(topology),
+			Replicas:         new(defaultProxyReplicas),
+			Resources:        new(proxyResources(corev1alpha1.ComponentSpec{}, topology)),
+			SchedulingPolicy: defaultSchedulingPolicy(podComponentProxy),
+		},
+	}
+	if topology == common.TopologyAsync {
+		out[common.ComponentOrchestrator] = corev1alpha1.ComponentSpec{
+			Replicas:         new(defaultOrchestratorReplicas),
+			Resources:        new(defaultOrchestratorResources),
+			SchedulingPolicy: defaultSchedulingPolicy(podComponentOrchestrator),
+		}
+	}
+	return out
+}
+
+// topologyFile is the part of definition/topologies/*/topology.yaml the
+// default sources live in.
+type topologyFile struct {
+	Config struct {
+		Components map[string]struct {
+			Defaults map[string]any `json:"defaults"`
+		} `json:"components"`
+	} `json:"config"`
+	UI map[string]any `json:"ui"`
+}
+
+// uiDefaults walks a uiSchema and returns the defaultValue of every field
+// under spec.components, keyed by its path, as the API value: a badge such as
+// Gi is appended when the form adds it on submit (badgeToApi).
+func uiDefaults(node any, out map[string]string) {
+	switch n := node.(type) {
+	case []any:
+		for _, v := range n {
+			uiDefaults(v, out)
+		}
+	case map[string]any:
+		path, _ := n["path"].(string)
+		params, _ := n["fieldParams"].(map[string]any)
+		if def, ok := params["defaultValue"]; ok && strings.HasPrefix(path, "spec.components.") {
+			value := fmt.Sprint(def)
+			if badge, _ := params["badge"].(string); badge != "" && params["badgeToApi"] == true {
+				value += badge
+			}
+			out[path] = value
+		}
+		for _, v := range n {
+			uiDefaults(v, out)
+		}
+	}
+}
+
+// lookup returns the value at a dotted path of a decoded YAML document.
+func lookup(doc map[string]any, path []string) (any, bool) {
+	var cur any = doc
+	for _, key := range path {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		if cur, ok = m[key]; !ok {
+			return nil, false
+		}
+	}
+	return cur, true
+}
+
+// TestDefaultSourcesAgree checks that every field has one default value: the
+// Go fallback, the topology.yaml defaults: block and the uiSchema
+// defaultValue agree on every topology (spec 015 §4.13).
+func TestDefaultSourcesAgree(t *testing.T) {
 	t.Parallel()
 
 	for _, topology := range []string{common.TopologyAsync, common.TopologyGroupReplication} {
 		t.Run(topology, func(t *testing.T) {
 			t.Parallel()
 
-			bare := map[string]corev1alpha1.ComponentSpec{
-				common.ComponentEngine: {},
-				common.ComponentProxy:  {},
+			data, err := os.ReadFile(filepath.Join(topologiesDir, topology, "topology.yaml"))
+			require.NoError(t, err)
+			file := topologyFile{}
+			require.NoError(t, yaml.Unmarshal(data, &file))
+
+			want := goDefaults(topology)
+			blocks := map[string]map[string]any{}
+			for name, comp := range file.Config.Components {
+				blocks[name] = comp.Defaults
 			}
-			empty := map[string]corev1alpha1.ComponentSpec{
-				common.ComponentEngine: {
-					Resources:        &corev1.ResourceRequirements{},
-					Storage:          &corev1alpha1.Storage{},
-					SchedulingPolicy: &commonv1alpha1.SchedulingPolicy{},
-				},
-				common.ComponentProxy: {
-					Resources:        &corev1.ResourceRequirements{},
-					SchedulingPolicy: &commonv1alpha1.SchedulingPolicy{},
-				},
+			require.ElementsMatch(t, keys(want), keys(blocks), "components with a defaults: block")
+
+			for name, goSpec := range want {
+				raw, err := json.Marshal(blocks[name])
+				require.NoError(t, err)
+				block := corev1alpha1.ComponentSpec{}
+				require.NoError(t, json.Unmarshal(raw, &block), name)
+
+				wantJSON, err := json.Marshal(goSpec)
+				require.NoError(t, err)
+				gotJSON, err := json.Marshal(block)
+				require.NoError(t, err)
+				assert.JSONEq(t, string(wantJSON), string(gotJSON), "%s: Go fallback and defaults: block", name)
 			}
-			if topology == common.TopologyAsync {
-				bare[common.ComponentOrchestrator] = corev1alpha1.ComponentSpec{}
-				empty[common.ComponentOrchestrator] = corev1alpha1.ComponentSpec{
-					Resources:        &corev1.ResourceRequirements{},
-					SchedulingPolicy: &commonv1alpha1.SchedulingPolicy{},
+
+			fields := map[string]string{}
+			uiDefaults(file.UI, fields)
+			require.NotEmpty(t, fields)
+			for path, value := range fields {
+				parts := strings.Split(strings.TrimPrefix(path, "spec.components."), ".")
+				if len(parts) > 1 && parts[1] == "service" {
+					// service is never defaulted by the provider; its
+					// serviceType default is the CRD's static ClusterIP.
+					continue
+				}
+				block, ok := lookup(blocks[parts[0]], parts[1:])
+				if assert.True(t, ok, "%s has a uiSchema default but none in the defaults: block", path) {
+					assert.Equal(t, fmt.Sprint(block), value, "%s: defaults: block and uiSchema", path)
 				}
 			}
-
-			want := syncCluster(t, topology, bare)
-			got := syncCluster(t, topology, empty)
-
-			assert.Equal(t, corev1.ResourceRequirements{}, got.Spec.MySQL.Resources, "engine resources {} means none")
-			assert.Equal(t, "25Gi", volumeSize(t, got), "engine storage {} gets the default size")
-			proxy, wantProxy := got.Spec.Proxy.Router.PodSpec, want.Spec.Proxy.Router.PodSpec
-			if topology == common.TopologyAsync {
-				proxy, wantProxy = got.Spec.Proxy.HAProxy.PodSpec, want.Spec.Proxy.HAProxy.PodSpec
-			}
-			assert.Equal(t, corev1.ResourceRequirements{}, proxy.Resources, "proxy resources {} means none")
-
-			// Apart from resources, {} renders exactly like absence.
-			got.Spec.MySQL.Resources = want.Spec.MySQL.Resources
-			proxy.Resources = wantProxy.Resources
-			if topology == common.TopologyAsync {
-				got.Spec.Proxy.HAProxy.PodSpec = proxy
-			} else {
-				got.Spec.Proxy.Router.PodSpec = proxy
-			}
-			assert.Equal(t, want.Spec, got.Spec)
 		})
 	}
+}
+
+func keys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
 }

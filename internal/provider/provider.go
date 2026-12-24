@@ -20,6 +20,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 )
 
+// Operator finalizers (percona-server-mysql-operator pkg/naming).
+const (
+	finalizerDeletePodsInOrder = "percona.com/delete-mysql-pods-in-order"
+	finalizerDeleteMySQLPVC    = "percona.com/delete-mysql-pvc"
+)
+
 // Compile-time check that Provider implements the required interface.
 var _ controller.ProviderInterface = (*Provider)(nil)
 var _ controller.ReferenceValidator = (*Provider)(nil)
@@ -99,8 +105,12 @@ func (p *Provider) Sync(c *controller.Context) error {
 		return fmt.Errorf("instance spec missing %q component", common.ComponentEngine)
 	}
 
+	// Deleting an Instance deletes its data: the operator removes the MySQL
+	// pods in order, then their volumes and the users and internal Secrets.
+	meta := c.ObjectMeta(c.Name())
+	meta.Finalizers = []string{finalizerDeletePodsInOrder, finalizerDeleteMySQLPVC}
 	cluster := &psv1.PerconaServerMySQL{
-		ObjectMeta: c.ObjectMeta(c.Name()),
+		ObjectMeta: meta,
 		Spec: psv1.PerconaServerMySQLSpec{
 			CRVersion: psversion.Version(),
 
@@ -144,7 +154,7 @@ func (p *Provider) Sync(c *controller.Context) error {
 		)
 	}
 
-	cluster.Spec.MySQL.Size = engineReplicas(engine)
+	cluster.Spec.MySQL.Size = replicasOr(engine, defaultEngineReplicas)
 	cluster.Spec.MySQL.Resources = engineResources(engine)
 	cluster.Spec.MySQL.VolumeSpec = &psv1.VolumeSpec{
 		PersistentVolumeClaim: &corev1.PersistentVolumeClaimSpec{
@@ -160,7 +170,7 @@ func (p *Provider) Sync(c *controller.Context) error {
 			StorageClassName = engine.Storage.StorageClass
 	}
 
-	applySchedulingPolicy(&cluster.Spec.MySQL.PodSpec, engine.SchedulingPolicy)
+	applySchedulingPolicy(&cluster.Spec.MySQL.PodSpec, schedulingPolicyOr(engine, podComponentEngine))
 
 	if err := applyEngineConfiguration(cluster, engine); err != nil {
 		return fmt.Errorf("apply engine configuration: %w", err)

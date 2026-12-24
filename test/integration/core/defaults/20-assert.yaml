@@ -2,7 +2,13 @@ apiVersion: ps.percona.com/v1
 kind: PerconaServerMySQL
 metadata:
   name: defaults-async
+  finalizers:
+    - percona.com/delete-mysql-pods-in-order
+    - percona.com/delete-mysql-pvc
 spec:
+  unsafeFlags:
+    (proxy || `false`): false
+    (orchestrator || `false`): false
   mysql:
     clusterType: async
     size: 3
@@ -10,17 +16,43 @@ spec:
       limits:
         cpu: "1"
         memory: 3Gi
-      requests:
-        cpu: "1"
-        memory: 3Gi
     volumeSpec:
       persistentVolumeClaim:
         resources:
           requests:
             storage: 25Gi
+    affinity:
+      advanced:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 1
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/component: database
+                    app.kubernetes.io/managed-by: percona-server-mysql-operator
+                matchLabelKeys:
+                  - app.kubernetes.io/instance
   orchestrator:
     enabled: true
     size: 3
+    resources:
+      limits:
+        memory: 512Mi
+    affinity:
+      advanced:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 1
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/component: orchestrator
+                    app.kubernetes.io/managed-by: percona-server-mysql-operator
+                matchLabelKeys:
+                  - app.kubernetes.io/instance
   proxy:
     haproxy:
       enabled: true
@@ -29,8 +61,18 @@ spec:
         limits:
           cpu: 200m
           memory: 200Mi
-        requests:
-          cpu: 200m
-          memory: 200Mi
+      affinity:
+        advanced:
+          podAntiAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 1
+                podAffinityTerm:
+                  topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/component: proxy
+                      app.kubernetes.io/managed-by: percona-server-mysql-operator
+                  matchLabelKeys:
+                    - app.kubernetes.io/instance
     router:
-      enabled: false
+      (enabled || `false`): false

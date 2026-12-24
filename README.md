@@ -155,7 +155,8 @@ Verify that the provider registered itself:
 kubectl get providers.core.openeverest.io percona-server-mysql
 ```
 
-Create an instance:
+Create an instance. This is the smallest one; everything left out gets the provider's
+default:
 
 ```yaml
 apiVersion: core.openeverest.io/v1alpha1
@@ -166,16 +167,26 @@ spec:
   providerRef:
     name: percona-server-mysql
   components:
-    engine:
-      type: 
-      replicas: 3
-      resources:
-        requests:
-          cpu: 500m
-          memory: 2G
-      storage:
-        size: 10Gi
+    engine: {}
 ```
+
+It is a group-replication cluster of 3 MySQL nodes, each with a limit of 1 CPU and 3Gi of
+memory and a 25Gi volume, behind 3 MySQL Router nodes (200m / 256Mi). An async cluster
+gets 3 HAProxy nodes (200m / 200Mi) and 3 Orchestrator nodes (512Mi) instead. Pods prefer
+to run on different nodes but don't require it, so a single-node cluster with room for
+them (about 3.6 CPU and 9.8Gi) runs it too.
+
+- **Defaults set limits only:** Kubernetes copies a missing request from its limit.
+- **`resources` and `schedulingPolicy` replace the default as a whole.** `{}` means none:
+  no requests or limits, and no placement rules. Engine `resources` that set anything must
+  set `limits.memory`, and no request may be above its limit.
+- **`storage: {}` keeps the default size.** `storageClass` is never defaulted.
+- **The proxy and the async Orchestrator are deployed when left out**, as if `{}`,
+  because the Percona operator treats running without them as unsafe. Set `replicas: 0`
+  to run without one; the provider then warns that clients must reach MySQL directly, or
+  that async replication has no automatic failover.
+- **Deleting an Instance deletes its data:** its volumes and its users and internal
+  Secrets go with it.
 
 Component names are defined by this provider — see [definition/provider.yaml](definition/provider.yaml).
 `spec.version` and `spec.topology` are optional; the provider defaults apply.

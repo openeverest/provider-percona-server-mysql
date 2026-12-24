@@ -5,11 +5,15 @@ metadata:
   name: core-defaults
 spec:
   description: |
-    A minimal Instance per topology gets the provider's default values
-    (spec 015 §4.13), which are frozen from OpenEverest v2.0.0 GA: 3 MySQL
-    nodes of 1 CPU / 3Gi with 25Gi of storage, 3 proxy nodes (MySQL Router
-    at 200m / 256Mi on group replication, HAProxy at 200m / 200Mi on async)
-    and 3 Orchestrator nodes on async. An Instance without a topology is a
+    A minimal Instance (engine: {} and nothing else) per topology gets the
+    provider's default values (spec 015 §4.13), which are frozen from this
+    provider's first release built for OpenEverest v2.0.0: 3 MySQL nodes
+    with a 1 CPU / 3Gi limit and 25Gi of storage, a proxy of 3 nodes
+    (MySQL Router at 200m / 256Mi on group replication, HAProxy at
+    200m / 200Mi on async), 3 Orchestrator nodes at 512Mi on async,
+    preferred anti-affinity, and the finalizers that delete the volumes with
+    the Instance. An absent proxy or orchestrator is deployed as if {}, and
+    replicas: 0 opts out of it. An Instance without a topology is a
     group-replication cluster.
     The Percona operator is scaled to 0 so only the provider's output is
     checked, matching other integration suites.
@@ -58,3 +62,27 @@ spec:
             file: 30-create-no-topology.yaml
         - assert:
             file: 30-assert.yaml
+
+    - name: replicas-0-opts-out
+      try:
+        - apply:
+            file: 40-create-opt-out.yaml
+        - assert:
+            file: 40-assert.yaml
+
+    # The operator, scaled to 0, cannot run its finalizers.
+    - name: delete-instances
+      try:
+        - script:
+            content: |
+              for name in defaults-gr defaults-async defaults-no-topology defaults-opt-out; do
+                kubectl -n $NAMESPACE delete instance/$name ps.ps.percona.com/$name --wait=false --ignore-not-found
+              done
+              sleep 5
+              for name in defaults-gr defaults-async defaults-no-topology defaults-opt-out; do
+                kubectl -n $NAMESPACE patch ps.ps.percona.com/$name -p '{"metadata":{"finalizers":null}}' --type merge || true
+              done
+        - script:
+            content: |
+              kubectl -n $NAMESPACE wait --for=delete instance --all --timeout=60s
+              kubectl -n $NAMESPACE wait --for=delete ps.ps.percona.com --all --timeout=60s

@@ -9,5 +9,3 @@ spec:
     type: async
   components:
     engine: {}
-    orchestrator: {}
-    proxy: {}

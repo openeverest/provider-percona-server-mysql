@@ -61,8 +61,9 @@ func TestValidate(t *testing.T) {
 	tests := []struct {
 		name    string
 		fixture string
-		mutate  func(*corev1alpha1.Instance)
-		want    []string
+		mutate   func(*corev1alpha1.Instance)
+		want     []string
+		warnings []string
 	}{
 		{name: "valid groupreplication with Router", fixture: groupReplicationFixture},
 		{
@@ -76,7 +77,7 @@ func TestValidate(t *testing.T) {
 			mutate:  proxyType(""),
 		},
 		{
-			name:    "groupreplication without a proxy",
+			name:    "groupreplication without a proxy gets one with its defaults",
 			fixture: groupReplicationFixture,
 			mutate:  func(in *corev1alpha1.Instance) { delete(in.Spec.Components, common.ComponentProxy) },
 		},
@@ -117,27 +118,52 @@ func TestValidate(t *testing.T) {
 			want:    []string{"spec.components[engine].replicas"},
 		},
 		{
-			name:    "Router memory limit below 256Mi",
+			name:    "engine resources without a memory limit",
+			fixture: groupReplicationFixture,
+			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
+				c.Resources = &corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")}}
+			}),
+			want: []string{"spec.components[engine].resources.limits.memory"},
+		},
+		{
+			name:    "engine resources {} means none",
+			fixture: groupReplicationFixture,
+			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
+				c.Resources = &corev1.ResourceRequirements{}
+			}),
+		},
+		{
+			name:    "engine request above its limit",
+			fixture: groupReplicationFixture,
+			mutate: component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) {
+				c.Resources = &corev1.ResourceRequirements{
+					Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("1Gi")},
+					Requests: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("2Gi")},
+				}
+			}),
+			want: []string{"spec.components[engine].resources.requests.memory"},
+		},
+		{
+			name:    "Router memory limit below Percona's sample is allowed",
 			fixture: groupReplicationFixture,
 			mutate: component(common.ComponentProxy, func(c *corev1alpha1.ComponentSpec) {
-				c.Resources = &corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("200Mi")}}
+				c.Resources = &corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("128Mi")}}
 			}),
-			want: []string{"spec.components[proxy].resources.limits.memory"},
 		},
 		{
-			name:    "zero proxy replicas",
-			fixture: groupReplicationFixture,
-			mutate:  component(common.ComponentProxy, func(c *corev1alpha1.ComponentSpec) { c.Replicas = new(int32(0)) }),
-			want:    []string{"spec.components[proxy].replicas"},
+			name:     "zero proxy replicas opt out with a warning",
+			fixture:  groupReplicationFixture,
+			mutate:   component(common.ComponentProxy, func(c *corev1alpha1.ComponentSpec) { c.Replicas = new(int32(0)) }),
+			warnings: []string{proxyOptOutWarning},
 		},
 		{
-			name:    "zero proxy replicas without a topology type",
+			name:    "negative proxy replicas without a topology type",
 			fixture: groupReplicationFixture,
 			mutate: func(in *corev1alpha1.Instance) {
 				in.Spec.Topology = nil
 				component(common.ComponentProxy, func(c *corev1alpha1.ComponentSpec) {
 					c.Type = ""
-					c.Replicas = new(int32(0))
+					c.Replicas = new(int32(-1))
 				})(in)
 			},
 			want: []string{"spec.components[proxy].replicas"},
@@ -152,7 +178,7 @@ func TestValidate(t *testing.T) {
 		},
 		{name: "valid async", fixture: asyncFixture},
 		{
-			name:    "async without orchestrator or proxy",
+			name:    "async without orchestrator or proxy gets both with their defaults",
 			fixture: asyncFixture,
 			mutate: func(in *corev1alpha1.Instance) {
 				delete(in.Spec.Components, common.ComponentOrchestrator)
@@ -166,12 +192,12 @@ func TestValidate(t *testing.T) {
 			want:    []string{"spec.components[proxy].type"},
 		},
 		{
-			name:    "zero orchestrator replicas",
+			name:    "zero orchestrator replicas opt out with a warning",
 			fixture: asyncFixture,
 			mutate: component(common.ComponentOrchestrator, func(c *corev1alpha1.ComponentSpec) {
 				c.Replicas = new(int32(0))
 			}),
-			want: []string{"spec.components[orchestrator].replicas"},
+			warnings: []string{orchestratorOptOutWarning},
 		},
 		{
 			name:    "schedule name is an arbitrary user-facing identifier",
@@ -218,6 +244,7 @@ func TestValidate(t *testing.T) {
 				got = append(got, err.Field)
 			}
 			assert.Equal(t, tt.want, got, "errors: %v", res.Errors)
+			assert.Equal(t, tt.warnings, res.Warnings)
 		})
 	}
 }

@@ -1,0 +1,15 @@
+apiVersion: ps.percona.com/v1
+kind: PerconaServerMySQL
+metadata:
+  name: defaults-opt-out
+spec:
+  unsafeFlags:
+    proxy: true
+    orchestrator: true
+  orchestrator:
+    (enabled || `false`): false
+  proxy:
+    haproxy:
+      (enabled || `false`): false
+    router:
+      (enabled || `false`): false

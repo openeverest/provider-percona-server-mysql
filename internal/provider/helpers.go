@@ -6,18 +6,7 @@ import (
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	corev1 "k8s.io/api/core/v1"
 
-	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
-
-// effectiveTopologyType returns the Instance's configured topology type, or
-// the provider's default topology when spec.topology is omitted entirely.
-// Group-replication is the default because it needs no orchestrator.
-func effectiveTopologyType(inst *corev1alpha1.Instance) string {
-	if t := inst.GetTopologyType(); t != "" {
-		return t
-	}
-	return common.TopologyGroupReplication
-}
 
 // allowAnyLayout turns off the operator's opinions on what a production
 // cluster looks like, so any layout the Instance asks for is accepted, such
@@ -83,34 +72,42 @@ func serviceExposeFromComponent(svc *corev1alpha1.Service) psv1.ServiceExpose {
 	return expose
 }
 
-func componentPodSpec(comp corev1alpha1.ComponentSpec, image string, defaultSize int32) psv1.PodSpec {
-	size := defaultSize
-	if comp.Replicas != nil {
-		size = *comp.Replicas
-	}
+// componentPodSpec builds the operator pod spec of a component that runs:
+// its replicas (defaultReplicas when unset), resources (defaultResources
+// when absent) and scheduling policy (the default for podComponent's pods
+// when absent).
+func componentPodSpec(
+	comp corev1alpha1.ComponentSpec,
+	image string,
+	defaultReplicas int32,
+	defaultResources corev1.ResourceRequirements,
+	podComponent string,
+) psv1.PodSpec {
 	ps := psv1.PodSpec{
-		Size: size,
+		Size: replicasOr(comp, defaultReplicas),
 		ContainerSpec: psv1.ContainerSpec{
-			Image: image,
+			Image:     image,
+			Resources: resourcesOr(comp, defaultResources),
 		},
 	}
-	if comp.Resources != nil {
-		ps.Resources = *comp.Resources
-	}
-	applySchedulingPolicy(&ps, comp.SchedulingPolicy)
+	applySchedulingPolicy(&ps, schedulingPolicyOr(comp, podComponent))
 	return ps
 }
 
 // applySchedulingPolicy copies OpenEverest placement settings onto a
 // PerconaServerMySQL pod spec. Affinity is nested under PodAffinity.Advanced
 // because the operator reserves the top-level affinity object for its own
-// anti-affinity defaults.
+// anti-affinity defaults. A policy without affinity turns those defaults off
+// (topologyKey "none"): schedulingPolicy is atomic, so {} means no placement
+// rules at all.
 func applySchedulingPolicy(ps *psv1.PodSpec, sp *commonv1alpha1.SchedulingPolicy) {
 	if sp == nil {
 		return
 	}
 	if sp.Affinity != nil {
 		ps.Affinity = &psv1.PodAffinity{Advanced: sp.Affinity}
+	} else {
+		ps.Affinity = &psv1.PodAffinity{TopologyKey: new(psv1.AffinityTopologyKeyNone)}
 	}
 	ps.NodeSelector = sp.NodeSelector
 	ps.Tolerations = sp.Tolerations

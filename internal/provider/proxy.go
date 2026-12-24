@@ -8,18 +8,10 @@ import (
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	"github.com/openeverest/provider-percona-server-mysql/definition/components"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
-	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
-
-func defaultProxyType(topology string) string {
-	if topology == common.TopologyGroupReplication {
-		return common.ProxyTypeRouter
-	}
-	return common.ProxyTypeHAProxy
-}
 
 func proxyTypeOf(comp corev1alpha1.ComponentSpec, topology string) string {
 	if comp.Type != "" {
@@ -28,18 +20,18 @@ func proxyTypeOf(comp corev1alpha1.ComponentSpec, topology string) string {
 	return defaultProxyType(topology)
 }
 
-// validateProxy enforces operator proxy rules:
+// proxyOptOutWarning is the admission warning for replicas: 0.
+const proxyOptOutWarning = "spec.components[proxy].replicas is 0: the cluster runs without a proxy, which the Percona operator treats as unsafe; clients must connect to MySQL directly and follow primary changes themselves"
+
+// validateProxy enforces the operator's proxy rules on the proxy, which is
+// deployed with its defaults when absent:
 //   - async: only haproxy
 //   - group-replication: haproxy or router
 //
-// Omitting the component is allowed; applyProxy sets unsafeFlags.proxy.
-// Any size of at least 1 is allowed (see allowAnyLayout).
-func validateProxy(inst *corev1alpha1.Instance) field.ErrorList {
-	proxy, enabled := inst.Spec.Components[common.ComponentProxy]
-	if !enabled {
-		return nil
-	}
-
+// replicas: 0 turns it off (with a warning); any other size of at least 1
+// is allowed (see allowAnyLayout).
+func validateProxy(inst *corev1alpha1.Instance) (field.ErrorList, []string) {
+	proxy := inst.Spec.Components[common.ComponentProxy]
 	path := field.NewPath("spec", "components").Key(common.ComponentProxy)
 	topology := effectiveTopologyType(inst)
 	supported := []string{common.ProxyTypeHAProxy}
@@ -48,34 +40,17 @@ func validateProxy(inst *corev1alpha1.Instance) field.ErrorList {
 	}
 
 	var errs field.ErrorList
-	proxyType := proxyTypeOf(proxy, topology)
-	if !slices.Contains(supported, proxyType) {
+	if proxyType := proxyTypeOf(proxy, topology); !slices.Contains(supported, proxyType) {
 		errs = append(errs, field.NotSupported(path.Child("type"), proxyType, supported))
-	} else if proxyType == common.ProxyTypeRouter {
-		errs = append(errs, validateRouterMemory(proxy, topology, path)...)
 	}
-	if proxy.Replicas != nil && *proxy.Replicas < 1 {
-		errs = append(errs, field.Invalid(path.Child("replicas"), *proxy.Replicas, "must be at least 1"))
+	if proxy.Replicas != nil && *proxy.Replicas < 0 {
+		errs = append(errs, field.Invalid(path.Child("replicas"), *proxy.Replicas, "must be 0 (no proxy) or more"))
 	}
-	return errs
-}
-
-// validateRouterMemory requires MySQL Router's memory limit, the one the
-// Instance sets or the topology's default, to be at least routerMinMemory.
-// No limit at all ({}) is accepted. groupreplication's default meets it; a
-// topology whose default proxy resources are HAProxy's (async, should it ever
-// allow Router) would need them set explicitly.
-func validateRouterMemory(proxy corev1alpha1.ComponentSpec, topology string, path *field.Path) field.ErrorList {
-	limit, ok := proxyResources(proxy, topology).Limits[corev1.ResourceMemory]
-	if !ok || limit.Cmp(routerMinMemory) >= 0 {
-		return nil
+	errs = append(errs, validateRequestsWithinLimits(proxy, path)...)
+	if optedOut(proxy) {
+		return errs, []string{proxyOptOutWarning}
 	}
-	msg := fmt.Sprintf("MySQL Router needs a memory limit of at least %s", routerMinMemory.String())
-	if proxy.Resources == nil {
-		return field.ErrorList{field.Invalid(path.Child("resources"), nil,
-			fmt.Sprintf("%s; the %s default is %s, so set resources", msg, topology, limit.String()))}
-	}
-	return field.ErrorList{field.Invalid(path.Child("resources", "limits", "memory"), limit.String(), msg)}
+	return errs, nil
 }
 
 // proxyConfigurationFromComponent extracts the raw proxy configuration text
@@ -96,19 +71,16 @@ func proxyConfigurationFromComponent(proxy corev1alpha1.ComponentSpec) (string, 
 }
 
 // applyProxy maps Instance.spec.components.proxy onto the operator CR.
-// HAProxy and Router cannot both be enabled. Omitting the component on async
-// or group-replication sets unsafeFlags.proxy so the operator accepts no proxy.
+// HAProxy and Router cannot both be enabled. An absent proxy is deployed as
+// if {}; only replicas: 0 sets unsafeFlags.proxy to run without one.
 func applyProxy(cr *psv1.PerconaServerMySQL, inst *corev1alpha1.Instance, spec *corev1alpha1.ProviderSpec) error {
-	proxy, enabled := inst.Spec.Components[common.ComponentProxy]
-	if !enabled {
+	proxy := inst.Spec.Components[common.ComponentProxy]
+	if optedOut(proxy) {
 		cr.Spec.Proxy = psv1.ProxySpec{
 			HAProxy: &psv1.HAProxySpec{Enabled: false},
 			Router:  &psv1.MySQLRouterSpec{Enabled: false},
 		}
-		switch effectiveTopologyType(inst) {
-		case common.TopologyAsync, common.TopologyGroupReplication:
-			cr.Spec.Unsafe.Proxy = true
-		}
+		cr.Spec.Unsafe.Proxy = true
 		return nil
 	}
 
@@ -119,8 +91,7 @@ func applyProxy(cr *psv1.PerconaServerMySQL, inst *corev1alpha1.Instance, spec *
 		return fmt.Errorf("cannot resolve image for %q type %q", common.ComponentProxy, proxyType)
 	}
 
-	pod := componentPodSpec(proxy, image, defaultProxySize)
-	pod.Resources = proxyResources(proxy, topology)
+	pod := componentPodSpec(proxy, image, defaultProxyReplicas, proxyResources(proxy, topology), podComponentProxy)
 	configuration, err := proxyConfigurationFromComponent(proxy)
 	if err != nil {
 		return err

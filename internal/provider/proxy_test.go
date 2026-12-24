@@ -8,6 +8,7 @@ import (
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
@@ -27,12 +28,13 @@ func TestValidateProxy(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		inst *corev1alpha1.Instance
-		want []string
+		name         string
+		inst         *corev1alpha1.Instance
+		want         []string
+		wantWarnings []string
 	}{
 		{
-			name: "absent is ok",
+			name: "absent is ok: it is deployed with its defaults",
 			inst: instanceWithTopology(common.TopologyAsync, nil),
 		},
 		{
@@ -73,11 +75,44 @@ func TestValidateProxy(t *testing.T) {
 			}),
 		},
 		{
-			name: "proxy size 0 rejected",
+			name: "proxy size 0 opts out with a warning",
 			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
 				common.ComponentProxy: {Type: common.ProxyTypeRouter, Replicas: ptr32(0)},
 			}),
+			wantWarnings: []string{proxyOptOutWarning},
+		},
+		{
+			name: "negative proxy size rejected",
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+				common.ComponentProxy: {Replicas: ptr32(-1)},
+			}),
 			want: []string{"spec.components[proxy].replicas"},
+		},
+		{
+			name: "Router below Percona's sample memory is allowed",
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+				common.ComponentProxy: {Type: common.ProxyTypeRouter, Resources: &corev1.ResourceRequirements{
+					Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("128Mi")},
+				}},
+			}),
+		},
+		{
+			name: "proxy without a memory limit is allowed",
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+				common.ComponentProxy: {Resources: &corev1.ResourceRequirements{
+					Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")},
+				}},
+			}),
+		},
+		{
+			name: "proxy request above limit rejected",
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+				common.ComponentProxy: {Resources: &corev1.ResourceRequirements{
+					Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("200m")},
+					Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")},
+				}},
+			}),
+			want: []string{"spec.components[proxy].resources.requests.cpu"},
 		},
 		{
 			name: "unknown type rejected",
@@ -91,11 +126,13 @@ func TestValidateProxy(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			errs, warnings := validateProxy(tt.inst)
 			var got []string
-			for _, err := range validateProxy(tt.inst) {
+			for _, err := range errs {
 				got = append(got, err.Field)
 			}
 			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantWarnings, warnings)
 		})
 	}
 }
@@ -123,10 +160,40 @@ func TestApplyProxy(t *testing.T) {
 		},
 	}
 
-	t.Run("disabled on async sets unsafe flag", func(t *testing.T) {
+	t.Run("absent on async is deployed with its defaults", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
 		inst := instanceWithTopology(common.TopologyAsync, nil)
+		if err := applyProxy(cr, inst, spec); err != nil {
+			t.Fatal(err)
+		}
+		assert.True(t, cr.Spec.Proxy.HAProxy.Enabled)
+		assert.False(t, cr.Spec.Proxy.Router.Enabled)
+		assert.False(t, cr.Spec.Unsafe.Proxy)
+		assert.Equal(t, defaultProxyReplicas, cr.Spec.Proxy.HAProxy.Size)
+		assert.Equal(t, limits("200m", "200Mi"), cr.Spec.Proxy.HAProxy.Resources)
+		assert.Equal(t, defaultSchedulingPolicy(podComponentProxy).Affinity, cr.Spec.Proxy.HAProxy.Affinity.Advanced)
+	})
+
+	t.Run("absent on group-replication is a Router with its defaults", func(t *testing.T) {
+		t.Parallel()
+		cr := &psv1.PerconaServerMySQL{}
+		inst := instanceWithTopology(common.TopologyGroupReplication, nil)
+		if err := applyProxy(cr, inst, spec); err != nil {
+			t.Fatal(err)
+		}
+		assert.True(t, cr.Spec.Proxy.Router.Enabled)
+		assert.False(t, cr.Spec.Proxy.HAProxy.Enabled)
+		assert.False(t, cr.Spec.Unsafe.Proxy)
+		assert.Equal(t, limits("200m", "256Mi"), cr.Spec.Proxy.Router.Resources)
+	})
+
+	t.Run("replicas 0 opts out and sets unsafe flag", func(t *testing.T) {
+		t.Parallel()
+		cr := &psv1.PerconaServerMySQL{}
+		inst := instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			common.ComponentProxy: {Replicas: ptr32(0)},
+		})
 		if err := applyProxy(cr, inst, spec); err != nil {
 			t.Fatal(err)
 		}
@@ -186,7 +253,7 @@ func TestApplyProxy(t *testing.T) {
 		if cr.Spec.Proxy.HAProxy.Enabled {
 			t.Fatal("haproxy must be off when router is on")
 		}
-		if cr.Spec.Proxy.Router.Size != defaultProxySize {
+		if cr.Spec.Proxy.Router.Size != defaultProxyReplicas {
 			t.Fatalf("size: got %d", cr.Spec.Proxy.Router.Size)
 		}
 		if cr.Spec.Proxy.Router.Image != "percona/percona-mysql-router:8.4.10" {

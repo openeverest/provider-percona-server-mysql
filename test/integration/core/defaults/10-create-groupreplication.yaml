@@ -9,4 +9,3 @@ spec:
     type: groupreplication
   components:
     engine: {}
-    proxy: {}
