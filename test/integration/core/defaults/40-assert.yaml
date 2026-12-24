@@ -6,8 +6,8 @@ spec:
   unsafeFlags:
     proxy: true
     orchestrator: true
-  orchestrator:
-    (enabled || `false`): false
+  # A disabled orchestrator is an empty struct, which is not written.
+  (orchestrator.enabled || `false`): false
   proxy:
     haproxy:
       (enabled || `false`): false
