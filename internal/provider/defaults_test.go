@@ -404,6 +404,35 @@ func uiDefaults(node any, out map[string]string) {
 	}
 }
 
+// uiRequired walks a uiSchema and collects the path of every field the form
+// marks required, in any mode.
+func uiRequired(node any, out map[string]bool) {
+	switch n := node.(type) {
+	case []any:
+		for _, v := range n {
+			uiRequired(v, out)
+		}
+	case map[string]any:
+		path, _ := n["path"].(string)
+		if validation, ok := n["validation"].(map[string]any); ok && path != "" {
+			rules := []any{validation}
+			if modes, ok := validation["modes"].(map[string]any); ok {
+				for _, mode := range modes {
+					rules = append(rules, mode)
+				}
+			}
+			for _, rule := range rules {
+				if r, ok := rule.(map[string]any); ok && r["required"] == true {
+					out[path] = true
+				}
+			}
+		}
+		for _, v := range n {
+			uiRequired(v, out)
+		}
+	}
+}
+
 // lookup returns the value at a dotted path of a decoded YAML document.
 func lookup(doc map[string]any, path []string) (any, bool) {
 	var cur any = doc
@@ -466,8 +495,9 @@ func isCapacity(field string) bool {
 // 015):
 //   - shape: the Go fallback, the topology.yaml defaults: block, the uiSchema
 //     defaultValue and the default preset agree;
-//   - capacity: the defaults: block has none, and the uiSchema pre-fills
-//     equal the topology's default preset.
+//   - capacity: the defaults: block has none, the uiSchema pre-fills
+//     equal the topology's default preset, and the uiSchema requires only
+//     the engine storage size.
 func TestDefaultSourcesAgree(t *testing.T) {
 	t.Parallel()
 
@@ -539,6 +569,16 @@ func TestDefaultSourcesAgree(t *testing.T) {
 				if assert.True(t, ok, "%s has a uiSchema default but none in the %s", path, sourceName) {
 					assert.Equal(t, fmt.Sprint(got), value, "%s: %s and uiSchema", path, sourceName)
 				}
+			}
+
+			// Absent resources mean no limits, so the form requires none of
+			// their fields: a required one would keep it from editing such an
+			// Instance. The engine storage size has no default, so it does.
+			required := map[string]bool{}
+			uiRequired(file.UI, required)
+			assert.True(t, required["spec.components.engine.storage.size"], "the form requires the engine storage size")
+			for path := range required {
+				assert.NotContains(t, path, ".resources.", "%s may be absent, so the form must not require it", path)
 			}
 		})
 	}

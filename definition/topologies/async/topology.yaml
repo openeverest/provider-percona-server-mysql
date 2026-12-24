@@ -18,7 +18,8 @@ config:
     # resources left out (or {}) mean no requests or limits. The uiSchema's
     # capacity pre-fills equal this topology's default ClusterInstancePreset
     # (labelled openeverest.io/default-preset: "true", in the chart's
-    # values.yaml), which the CLI and UI use to size a new Instance.
+    # values.yaml), which the CLI and UI use to size a new Instance. The form
+    # requires the storage size but no resources field.
     #
     # schedulingPolicy is v1's preferred anti-affinity, so that a minimal
     # Instance also schedules on a single-node cluster. matchLabelKeys
@@ -119,12 +120,14 @@ ui:
               path: spec.components.engine.storage.size
               uiType: number
               validation:
+                required: true
                 min: 1
             resourcesLimits:
               components:
                 cpu:
                   fieldParams:
                     label: CPU Limit
+                    helperText: Leave empty for no limits.
                     defaultValue: "1"
                     placeholder: 600m
                   path: spec.components.engine.resources.limits.cpu
@@ -136,11 +139,18 @@ ui:
                 memory:
                   fieldParams:
                     label: Memory Limit
+                    helperText: Leave empty for no limits.
                     defaultValue: 3Gi
                     placeholder: 1Gi
                   path: spec.components.engine.resources.limits.memory
                   uiType: text
                   validation:
+                    # Empty resources mean no limits, but Validate requires
+                    # a memory limit whenever any other resources field is
+                    # set.
+                    celExpressions:
+                      - celExpr: "!(has(spec.components.engine.resources.limits.cpu) || has(spec.components.engine.resources.requests.cpu) || has(spec.components.engine.resources.requests.memory)) || has(spec.components.engine.resources.limits.memory)"
+                        message: "Set a memory limit too: a CPU limit or requests alone aren't accepted"
                     regex:
                       pattern: '^[0-9]+(\.[0-9]+)?(Ki|Mi|Gi|Ti|Pi|Ei)$'
                       message: "Invalid memory value. Use a number followed by a unit: Ki, Mi, Gi, Ti, Pi, or Ei (e.g. 128Mi, 1Gi). A unit is required."
@@ -227,6 +237,7 @@ ui:
                   path: spec.components.proxy.resources.limits.cpu
                   fieldParams:
                     label: CPU Limit
+                    helperText: Leave empty for no limits.
                     defaultValue: "200m"
                   validation:
                     regex:
@@ -238,6 +249,7 @@ ui:
                   path: spec.components.proxy.resources.limits.memory
                   fieldParams:
                     label: Memory Limit
+                    helperText: Leave empty for no limits.
                     defaultValue: 200Mi
                   validation:
                     regex:
