@@ -141,7 +141,8 @@ openeverest:
 # A preset with 'default: true' gets the label
 # openeverest.io/default-preset: "true": it is the default for its topology,
 # the one the CLI and the UI pre-select to size a new Instance and write into
-# it. At most one enabled preset per topology may be the default.
+# it. At most one enabled preset per topology may be the default, and it must
+# set spec.topology.type.
 #
 # The provider never defaults capacity: an Instance must set the engine's
 # storage.size, and resources left out mean no requests or limits. These

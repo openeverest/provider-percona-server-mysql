@@ -444,7 +444,9 @@ func defaultPreset(t *testing.T, topology string) map[string]any {
 		if !preset.Enabled || !preset.Default {
 			continue
 		}
-		if got, _ := lookup(preset.Spec, []string{"topology", "type"}); got == topology {
+		got, _ := lookup(preset.Spec, []string{"topology", "type"})
+		require.NotEmpty(t, got, "default preset %s names its topology", preset.Name)
+		if got == topology {
 			found = append(found, preset.Spec)
 		}
 	}
