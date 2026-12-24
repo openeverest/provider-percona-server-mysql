@@ -36,13 +36,21 @@ var (
 
 	// defaultEngineResources is v1 MySQL's "small" size for MySQL 8.4.
 	defaultEngineResources = requestsEqualLimits("1", "3Gi")
-	// defaultHAProxyResources is v1 MySQL's HAProxy size.
-	defaultHAProxyResources = requestsEqualLimits("200m", "200Mi")
-	// defaultRouterResources is a development floor: v1 had no MySQL Router.
-	// The memory is the 256M the Percona operator's sample cr.yaml (and its
-	// e2e suite) gives Router, in binary units; the CPU, which Percona leaves
+	// defaultAsyncProxyResources is v1 MySQL's HAProxy size: async's
+	// default proxy is HAProxy.
+	defaultAsyncProxyResources = requestsEqualLimits("200m", "200Mi")
+	// defaultGroupReplicationProxyResources is a development floor for MySQL
+	// Router, groupreplication's default proxy, which v1 did not have. The
+	// memory is the 256M the Percona operator's sample cr.yaml (and its e2e
+	// suite) gives Router, in binary units; the CPU, which Percona leaves
 	// unset, is HAProxy's.
-	defaultRouterResources = requestsEqualLimits("200m", "256Mi")
+	defaultGroupReplicationProxyResources = requestsEqualLimits("200m", routerMinMemory.String())
+
+	// routerMinMemory is the smallest memory limit Validate accepts for
+	// MySQL Router. A component declares one resources default whatever its
+	// type, so a Router where the default is HAProxy's 200Mi must be given
+	// more explicitly.
+	routerMinMemory = resource.MustParse("256Mi")
 )
 
 func requestsEqualLimits(cpu, memory string) corev1.ResourceRequirements {
@@ -82,15 +90,15 @@ func engineStorageSize(engine corev1alpha1.ComponentSpec) resource.Quantity {
 	return defaultEngineStorageSize.DeepCopy()
 }
 
-// proxyResources returns the proxy's resources: the default for its type when
-// the group is absent, and exactly what the Instance sets otherwise, so {}
-// means none.
-func proxyResources(proxy corev1alpha1.ComponentSpec, proxyType string) corev1.ResourceRequirements {
+// proxyResources returns the proxy's resources: the topology's default when
+// the group is absent, whatever the proxy type, and exactly what the Instance
+// sets otherwise, so {} means none.
+func proxyResources(proxy corev1alpha1.ComponentSpec, topology string) corev1.ResourceRequirements {
 	if proxy.Resources != nil {
 		return *proxy.Resources
 	}
-	if proxyType == common.ProxyTypeRouter {
-		return *defaultRouterResources.DeepCopy()
+	if topology == common.TopologyGroupReplication {
+		return *defaultGroupReplicationProxyResources.DeepCopy()
 	}
-	return *defaultHAProxyResources.DeepCopy()
+	return *defaultAsyncProxyResources.DeepCopy()
 }

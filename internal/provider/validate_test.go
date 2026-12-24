@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 
 	apicommon "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
@@ -114,6 +115,14 @@ func TestValidate(t *testing.T) {
 			fixture: groupReplicationFixture,
 			mutate:  component(common.ComponentEngine, func(c *corev1alpha1.ComponentSpec) { c.Replicas = new(int32(0)) }),
 			want:    []string{"spec.components[engine].replicas"},
+		},
+		{
+			name:    "Router memory limit below 256Mi",
+			fixture: groupReplicationFixture,
+			mutate: component(common.ComponentProxy, func(c *corev1alpha1.ComponentSpec) {
+				c.Resources = &corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("200Mi")}}
+			}),
+			want: []string{"spec.components[proxy].resources.limits.memory"},
 		},
 		{
 			name:    "zero proxy replicas",

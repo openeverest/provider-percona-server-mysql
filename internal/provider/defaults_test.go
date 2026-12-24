@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/yaml"
 
@@ -85,21 +86,64 @@ func TestProxyResources(t *testing.T) {
 	set := resources("1", "1Gi")
 	for _, tt := range []struct {
 		name      string
-		proxyType string
+		topology  string
 		resources *corev1.ResourceRequirements
 		want      corev1.ResourceRequirements
 	}{
-		{name: "absent HAProxy gets HAProxy's default", proxyType: common.ProxyTypeHAProxy, want: resources("200m", "200Mi")},
-		{name: "absent Router gets Router's default", proxyType: common.ProxyTypeRouter, want: resources("200m", "256Mi")},
-		{name: "{} means none on HAProxy", proxyType: common.ProxyTypeHAProxy, resources: &corev1.ResourceRequirements{}, want: corev1.ResourceRequirements{}},
-		{name: "{} means none on Router", proxyType: common.ProxyTypeRouter, resources: &corev1.ResourceRequirements{}, want: corev1.ResourceRequirements{}},
-		{name: "set is kept", proxyType: common.ProxyTypeRouter, resources: &set, want: set},
+		{name: "absent on async gets HAProxy's size", topology: common.TopologyAsync, want: resources("200m", "200Mi")},
+		{name: "absent on groupreplication gets Router's size", topology: common.TopologyGroupReplication, want: resources("200m", "256Mi")},
+		{name: "{} means none on async", topology: common.TopologyAsync, resources: &corev1.ResourceRequirements{}, want: corev1.ResourceRequirements{}},
+		{name: "{} means none on groupreplication", topology: common.TopologyGroupReplication, resources: &corev1.ResourceRequirements{}, want: corev1.ResourceRequirements{}},
+		{name: "set is kept", topology: common.TopologyGroupReplication, resources: &set, want: set},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tt.want, proxyResources(corev1alpha1.ComponentSpec{Resources: tt.resources}, tt.proxyType))
+			assert.Equal(t, tt.want, proxyResources(corev1alpha1.ComponentSpec{Resources: tt.resources}, tt.topology))
 		})
 	}
+}
+
+func TestValidateRouterMemory(t *testing.T) {
+	t.Parallel()
+
+	withMemory := func(memory string) *corev1.ResourceRequirements {
+		return &corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse(memory)}}
+	}
+	for _, tt := range []struct {
+		name      string
+		proxyType string
+		resources *corev1.ResourceRequirements
+		want      []string
+	}{
+		{name: "Router with the default", proxyType: common.ProxyTypeRouter},
+		{name: "unset type is Router and gets the default", proxyType: ""},
+		{name: "Router at the minimum", proxyType: common.ProxyTypeRouter, resources: withMemory("256Mi")},
+		{name: "Router above the minimum", proxyType: common.ProxyTypeRouter, resources: withMemory("1Gi")},
+		{name: "Router with no limits ({})", proxyType: common.ProxyTypeRouter, resources: &corev1.ResourceRequirements{}},
+		{name: "Router below the minimum", proxyType: common.ProxyTypeRouter, resources: withMemory("200Mi"), want: []string{"spec.components[proxy].resources.limits.memory"}},
+		{name: "unset type below the minimum", proxyType: "", resources: withMemory("128Mi"), want: []string{"spec.components[proxy].resources.limits.memory"}},
+		{name: "HAProxy below Router's minimum", proxyType: common.ProxyTypeHAProxy, resources: withMemory("200Mi")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			inst := instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+				common.ComponentProxy: {Type: tt.proxyType, Resources: tt.resources},
+			})
+			var got []string
+			for _, err := range validateProxy(inst) {
+				got = append(got, err.Field)
+			}
+			assert.Equal(t, tt.want, got)
+		})
+	}
+
+	t.Run("a default below the minimum asks for resources", func(t *testing.T) {
+		t.Parallel()
+		errs := validateRouterMemory(corev1alpha1.ComponentSpec{Type: common.ProxyTypeRouter}, common.TopologyAsync, field.NewPath("spec", "components").Key(common.ComponentProxy))
+		require.Len(t, errs, 1)
+		assert.Equal(t, "spec.components[proxy].resources", errs[0].Field)
+		assert.Contains(t, errs[0].Detail, "256Mi")
+	})
 }
 
 func TestValidateEngine(t *testing.T) {
@@ -206,7 +250,7 @@ func TestSyncMinimalInstance(t *testing.T) {
 		assert.Equal(t, resources("200m", "256Mi"), cluster.Spec.Proxy.Router.Resources)
 	})
 
-	t.Run("haproxy on groupreplication gets HAProxy's resources", func(t *testing.T) {
+	t.Run("haproxy on groupreplication gets the topology's resources", func(t *testing.T) {
 		t.Parallel()
 		cluster := syncCluster(t, common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
 			common.ComponentEngine: {},
@@ -216,7 +260,7 @@ func TestSyncMinimalInstance(t *testing.T) {
 		require.NotNil(t, cluster.Spec.Proxy.HAProxy)
 		assert.True(t, cluster.Spec.Proxy.HAProxy.Enabled)
 		assert.Equal(t, int32(3), cluster.Spec.Proxy.HAProxy.Size)
-		assert.Equal(t, resources("200m", "200Mi"), cluster.Spec.Proxy.HAProxy.Resources)
+		assert.Equal(t, resources("200m", "256Mi"), cluster.Spec.Proxy.HAProxy.Resources)
 	})
 
 	t.Run("async", func(t *testing.T) {

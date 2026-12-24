@@ -27,8 +27,9 @@ config:
                     size: 25Gi
         proxy:
             optional: true
-            # resources is Router's. With type: haproxy and no resources,
-            # Sync uses HAProxy's 200m / 200Mi instead.
+            # resources is sized for Router, the default type, and applies
+            # to HAProxy too. Validate requires a Router memory limit of at
+            # least 256Mi when one is set.
             defaults:
                 type: router
                 replicas: 3

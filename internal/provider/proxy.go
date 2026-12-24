@@ -8,6 +8,7 @@ import (
 	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
 	"github.com/openeverest/provider-percona-server-mysql/definition/components"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
@@ -47,13 +48,34 @@ func validateProxy(inst *corev1alpha1.Instance) field.ErrorList {
 	}
 
 	var errs field.ErrorList
-	if proxyType := proxyTypeOf(proxy, topology); !slices.Contains(supported, proxyType) {
+	proxyType := proxyTypeOf(proxy, topology)
+	if !slices.Contains(supported, proxyType) {
 		errs = append(errs, field.NotSupported(path.Child("type"), proxyType, supported))
+	} else if proxyType == common.ProxyTypeRouter {
+		errs = append(errs, validateRouterMemory(proxy, topology, path)...)
 	}
 	if proxy.Replicas != nil && *proxy.Replicas < 1 {
 		errs = append(errs, field.Invalid(path.Child("replicas"), *proxy.Replicas, "must be at least 1"))
 	}
 	return errs
+}
+
+// validateRouterMemory requires MySQL Router's memory limit, the one the
+// Instance sets or the topology's default, to be at least routerMinMemory.
+// No limit at all ({}) is accepted. groupreplication's default meets it; a
+// topology whose default proxy resources are HAProxy's (async, should it ever
+// allow Router) would need them set explicitly.
+func validateRouterMemory(proxy corev1alpha1.ComponentSpec, topology string, path *field.Path) field.ErrorList {
+	limit, ok := proxyResources(proxy, topology).Limits[corev1.ResourceMemory]
+	if !ok || limit.Cmp(routerMinMemory) >= 0 {
+		return nil
+	}
+	msg := fmt.Sprintf("MySQL Router needs a memory limit of at least %s", routerMinMemory.String())
+	if proxy.Resources == nil {
+		return field.ErrorList{field.Invalid(path.Child("resources"), nil,
+			fmt.Sprintf("%s; the %s default is %s, so set resources", msg, topology, limit.String()))}
+	}
+	return field.ErrorList{field.Invalid(path.Child("resources", "limits", "memory"), limit.String(), msg)}
 }
 
 // proxyConfigurationFromComponent extracts the raw proxy configuration text
@@ -98,7 +120,7 @@ func applyProxy(cr *psv1.PerconaServerMySQL, inst *corev1alpha1.Instance, spec *
 	}
 
 	pod := componentPodSpec(proxy, image, defaultProxySize)
-	pod.Resources = proxyResources(proxy, proxyType)
+	pod.Resources = proxyResources(proxy, topology)
 	configuration, err := proxyConfigurationFromComponent(proxy)
 	if err != nil {
 		return err
