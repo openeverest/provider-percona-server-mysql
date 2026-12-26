@@ -186,8 +186,9 @@ prefer to run on different nodes but don't require it, so a single-node cluster 
   `default: true` in the chart values, for the CLI and the UI to fill in a new Instance
   with: 3 MySQL nodes at 1 CPU / 3Gi with 25Gi of storage, and 3 proxy nodes at
   200m / 256Mi (MySQL Router, `ps-groupreplication-small`) or 200m / 200Mi (HAProxy,
-  `ps-async-small`). List them with `kubectl get clusterinstancepresets`; set `presets` in
-  the chart values to change them.
+  `ps-async-small`). The Provider names each topology's default in
+  `spec.topologies.<topology>.defaultPreset`. List them with
+  `kubectl get clusterinstancepresets`; set `presets` in the chart values to change them.
 - **The size the volumes have** is in the Instance's `status.components[].storage.size`
   for the engine: the smallest across its MySQL volumes, which lags `storage.size` while a
   resize is under way.
