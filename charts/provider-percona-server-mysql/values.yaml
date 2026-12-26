@@ -138,11 +138,13 @@ openeverest:
 # Each preset must have 'name', 'enabled', and 'spec' fields.
 # The 'spec' field contains the full ClusterInstancePresetSpec.
 # Note: The provider shortName will be automatically added to each preset name.
-# A preset with 'default: true' gets the label
-# openeverest.io/default-preset: "true": it is the default for its topology,
-# the one the CLI and the UI pre-select to size a new Instance and write into
-# it. At most one enabled preset per topology may be the default, and it must
-# set spec.topology.type.
+# 'default: true' makes a preset the default preset for its topology, the
+# one the CLI and the UI pre-select to size a new Instance and write into
+# it: at most one enabled preset per topology, and it must set
+# spec.topology.type. It takes effect once the provider names it in the
+# Provider's topologies.<name>.defaultPreset, which needs an OpenEverest
+# core release with that field; until then the chart only checks these
+# rules.
 #
 # The provider never defaults capacity: an Instance must set the engine's
 # storage.size, and resources left out mean no requests or limits. These

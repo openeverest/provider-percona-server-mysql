@@ -459,7 +459,7 @@ type presetsFile struct {
 }
 
 // defaultPreset returns the components of the topology's default preset in
-// the chart's values.yaml, the one labelled openeverest.io/default-preset.
+// the chart's values.yaml, the enabled one that sets default.
 func defaultPreset(t *testing.T, topology string) map[string]any {
 	t.Helper()
 

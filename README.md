@@ -183,8 +183,8 @@ prefer to run on different nodes but don't require it, so a single-node cluster 
   sizing them from the limit. Engine `resources` that set anything must set
   `limits.memory`, and no request may be above its limit.
 - **Size from a preset.** The chart ships a default `ClusterInstancePreset` per topology,
-  labelled `openeverest.io/default-preset: "true"`, that the CLI and the UI use to fill in
-  a new Instance: 3 MySQL nodes at 1 CPU / 3Gi with 25Gi of storage, and 3 proxy nodes at
+  `default: true` in the chart values, for the CLI and the UI to fill in a new Instance
+  with: 3 MySQL nodes at 1 CPU / 3Gi with 25Gi of storage, and 3 proxy nodes at
   200m / 256Mi (MySQL Router, `ps-groupreplication-small`) or 200m / 200Mi (HAProxy,
   `ps-async-small`). List them with `kubectl get clusterinstancepresets`; set `presets` in
   the chart values to change them.

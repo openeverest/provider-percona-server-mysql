@@ -17,9 +17,9 @@ config:
     # Capacity is never defaulted: engine storage.size is required, and
     # resources left out (or {}) mean no requests or limits. The uiSchema's
     # capacity pre-fills equal this topology's default ClusterInstancePreset
-    # (labelled openeverest.io/default-preset: "true", in the chart's
-    # values.yaml), which the CLI and UI use to size a new Instance. The form
-    # requires the storage size but no resources field.
+    # (default: true in the chart's values.yaml), which the CLI and UI use to
+    # size a new Instance. The form requires the storage size but no
+    # resources field.
     #
     # schedulingPolicy is v1's preferred anti-affinity, so that a minimal
     # Instance also schedules on a single-node cluster. matchLabelKeys
