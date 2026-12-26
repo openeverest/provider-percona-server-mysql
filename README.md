@@ -188,6 +188,9 @@ prefer to run on different nodes but don't require it, so a single-node cluster 
   200m / 256Mi (MySQL Router, `ps-groupreplication-small`) or 200m / 200Mi (HAProxy,
   `ps-async-small`). List them with `kubectl get clusterinstancepresets`; set `presets` in
   the chart values to change them.
+- **The size the volumes have** is in the Instance's `status.components[].storage.size`
+  for the engine: the smallest across its MySQL volumes, which lags `storage.size` while a
+  resize is under way.
 - **`schedulingPolicy` replaces the default as a whole.** `{}` means no placement rules.
   `storageClass` is never defaulted: the cluster's default StorageClass is used.
 - **The proxy and the async Orchestrator are deployed when left out**, as if `{}`,
