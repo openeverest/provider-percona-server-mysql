@@ -36,7 +36,8 @@ import (
 // exposed".
 const (
 	// defaultTopology is group replication: Percona recommends it, and it
-	// needs no Orchestrator.
+	// needs no Orchestrator. definition/provider.yaml declares the same
+	// defaultTopology for the CLI and the UI (TestDefaultTopologyAgrees).
 	defaultTopology = common.TopologyGroupReplication
 
 	defaultEngineReplicas       int32 = 3
