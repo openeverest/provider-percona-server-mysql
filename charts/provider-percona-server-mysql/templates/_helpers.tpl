@@ -109,3 +109,28 @@ tls.key: {{ $cert.Key | b64enc }}
 ca.crt: {{ $ca.Cert | b64enc }}
 {{- end }}
 {{- end }}
+
+{{/*
+The default preset of each topology, as JSON: a map from topology to the
+name of the ClusterInstancePreset the chart renders for the enabled preset
+that sets default: true. Fails the render when a default preset names no
+topology, or when a topology has more than one.
+*/}}
+{{- define "provider-percona-server-mysql.defaultPresets" -}}
+{{- $defaults := dict }}
+{{- $names := dict }}
+{{- range $preset := .Values.presets }}
+{{- if and $preset.enabled $preset.default }}
+{{- $topology := dig "topology" "type" "" ($preset.spec | default dict) }}
+{{- if not $topology }}
+{{- fail (printf "preset %s is a default preset but sets no spec.topology.type: clients pick the default by provider and topology, so a default preset must name its topology" $preset.name) }}
+{{- end }}
+{{- with get $names $topology }}
+{{- fail (printf "presets %s and %s are both the default for topology %q: at most one enabled preset per topology may set default: true" . $preset.name $topology) }}
+{{- end }}
+{{- $_ := set $names $topology $preset.name }}
+{{- $_ := set $defaults $topology (printf "%s-%s" $.Values.provider.shortName $preset.name) }}
+{{- end }}
+{{- end }}
+{{- toJson $defaults }}
+{{- end }}

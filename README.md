@@ -176,18 +176,27 @@ It is a group-replication cluster of 3 MySQL nodes, each with a 25Gi volume, beh
 Router nodes. An async cluster gets 3 HAProxy nodes and 3 Orchestrator nodes instead. Pods
 prefer to run on different nodes but don't require it, so a single-node cluster runs it too.
 
-- **Capacity is never defaulted.** The engine's `storage.size` is required, and
-  `resources` left out (or `{}`) mean no requests or limits, on every component. The
-  provider warns when the engine has no memory limit: its pods are then among the first
-  evicted under memory pressure, and MySQL keeps its built-in buffer sizes instead of
-  sizing them from the limit. Engine `resources` that set anything must set
-  `limits.memory`, and no request may be above its limit.
+- **Capacity is never defaulted.** The engine's storage is `Persistent`, the default
+  `storage.type` and the only one this provider supports, so its `storage.size` is
+  required: `storage: {}` is refused. An Instance stored without a size before it was
+  required stays editable while its `storage` is unchanged. `resources` left out (or
+  `{}`) mean no requests or limits, on every component. The provider warns when the
+  engine has no memory limit: its pods are then among the first evicted under memory
+  pressure, and MySQL keeps its built-in buffer sizes instead of sizing them from the
+  limit. Engine `resources` that set anything must set `limits.memory`, and no request
+  may be above its limit.
 - **Size from a preset.** The chart ships a default `ClusterInstancePreset` per topology,
   `default: true` in the chart values, for the CLI and the UI to fill in a new Instance
   with: 3 MySQL nodes at 1 CPU / 3Gi with 25Gi of storage, and 3 proxy nodes at
   200m / 256Mi (MySQL Router, `ps-groupreplication-small`) or 200m / 200Mi (HAProxy,
-  `ps-async-small`). List them with `kubectl get clusterinstancepresets`; set `presets` in
-  the chart values to change them.
+  `ps-async-small`). The Provider names each topology's default in
+  `spec.topologies.<topology>.defaultPreset`. List them with
+  `kubectl get clusterinstancepresets`; set `presets` in the chart values to change them.
+- **The size the volumes have** is in the Instance's `status.components[].storage.size`
+  for the engine: the smallest across its MySQL volumes, which lags `storage.size` while a
+  resize is under way. OpenEverest itself records the storage type next to it, in
+  `status.components[].storage.type`, and the topology the Instance runs in
+  `status.topology.type`.
 - **`schedulingPolicy` replaces the default as a whole.** `{}` means no placement rules.
   `storageClass` is never defaulted: the cluster's default StorageClass is used.
 - **The proxy and the async Orchestrator are deployed when left out**, as if `{}`,

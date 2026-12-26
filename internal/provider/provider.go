@@ -241,6 +241,20 @@ func (p *Provider) Status(
 		return controller.Status{}, fmt.Errorf("get PerconaServerMySQL %q: %w", c.Name(), err)
 	}
 
+	status, err := clusterStatus(c, cluster)
+	if err != nil {
+		return controller.Status{}, err
+	}
+
+	return withEngineStorageSize(c, cluster, status)
+}
+
+// clusterStatus maps the state of the PerconaServerMySQL resource to the
+// Instance's status.
+func clusterStatus(
+	c *controller.Context,
+	cluster *psv1.PerconaServerMySQL,
+) (controller.Status, error) {
 	// A restore drives the engine through paused, starting and momentarily
 	// ready states, so reading the phase off the engine alone makes the
 	// Instance flap between Restoring, Provisioning and Ready while one is

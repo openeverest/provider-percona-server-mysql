@@ -1,16 +1,7 @@
-{{- $defaults := dict }}
+{{- /* Fails the render on an invalid default preset. */}}
+{{- $_ := include "provider-percona-server-mysql.defaultPresets" . }}
 {{- range $preset := .Values.presets }}
 {{- if $preset.enabled }}
-{{- if $preset.default }}
-{{- $topology := dig "topology" "type" "" ($preset.spec | default dict) }}
-{{- if not $topology }}
-{{- fail (printf "preset %s is a default preset but sets no spec.topology.type: clients pick the default by provider and topology, so a default preset must name its topology" $preset.name) }}
-{{- end }}
-{{- with get $defaults $topology }}
-{{- fail (printf "presets %s and %s are both the default for topology %q: at most one enabled preset per topology may set default: true" . $preset.name $topology) }}
-{{- end }}
-{{- $_ := set $defaults $topology $preset.name }}
-{{- end }}
 ---
 apiVersion: core.openeverest.io/v1alpha1
 kind: ClusterInstancePreset

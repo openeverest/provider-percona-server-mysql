@@ -141,10 +141,8 @@ openeverest:
 # 'default: true' makes a preset the default preset for its topology, the
 # one the CLI and the UI pre-select to size a new Instance and write into
 # it: at most one enabled preset per topology, and it must set
-# spec.topology.type. It takes effect once the provider names it in the
-# Provider's topologies.<name>.defaultPreset, which needs an OpenEverest
-# core release with that field; until then the chart only checks these
-# rules.
+# spec.topology.type, one of the provider's topologies. The chart names it
+# in the Provider's spec.topologies.<topology>.defaultPreset.
 #
 # The provider never defaults capacity: an Instance must set the engine's
 # storage.size, and resources left out mean no requests or limits. These
