@@ -1,0 +1,55 @@
+apiVersion: ps.percona.com/v1
+kind: PerconaServerMySQL
+metadata:
+  name: defaults-gr
+  finalizers:
+    - percona.com/delete-mysql-pods-in-order
+    - percona.com/delete-mysql-pvc
+spec:
+  unsafeFlags:
+    (proxy || `false`): false
+  mysql:
+    clusterType: group-replication
+    size: 3
+    # Capacity is never defaulted: no requests or limits.
+    (resources.limits == null): true
+    (resources.requests == null): true
+    volumeSpec:
+      persistentVolumeClaim:
+        resources:
+          requests:
+            storage: 25Gi
+    affinity:
+      advanced:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 1
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/component: database
+                    app.kubernetes.io/managed-by: percona-server-mysql-operator
+                matchLabelKeys:
+                  - app.kubernetes.io/instance
+  proxy:
+    haproxy:
+      (enabled || `false`): false
+    router:
+      enabled: true
+      size: 3
+      (resources.limits == null): true
+      (resources.requests == null): true
+      affinity:
+        advanced:
+          podAntiAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 1
+                podAffinityTerm:
+                  topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/component: proxy
+                      app.kubernetes.io/managed-by: percona-server-mysql-operator
+                  matchLabelKeys:
+                    - app.kubernetes.io/instance

@@ -16,12 +16,13 @@ func TestValidateOrchestrator(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		inst *corev1alpha1.Instance
-		want []string
+		name         string
+		inst         *corev1alpha1.Instance
+		want         []string
+		wantWarnings []string
 	}{
 		{
-			name: "absent is ok",
+			name: "absent is ok: it is deployed with its defaults",
 			inst: instanceWithTopology(common.TopologyAsync, nil),
 		},
 		{
@@ -49,11 +50,28 @@ func TestValidateOrchestrator(t *testing.T) {
 			}),
 		},
 		{
-			name: "size 0 rejected",
+			name: "size 0 opts out with a warning",
 			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
 				common.ComponentOrchestrator: {Replicas: ptr32(0)},
 			}),
+			wantWarnings: []string{orchestratorOptOutWarning},
+		},
+		{
+			name: "negative size rejected",
+			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+				common.ComponentOrchestrator: {Replicas: ptr32(-1)},
+			}),
 			want: []string{"spec.components[orchestrator].replicas"},
+		},
+		{
+			name: "request above limit rejected",
+			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+				common.ComponentOrchestrator: {Resources: &corev1.ResourceRequirements{
+					Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")},
+					Requests: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("512Mi")},
+				}},
+			}),
+			want: []string{"spec.components[orchestrator].resources.requests.memory"},
 		},
 		{
 			name: "orchestrator on group-replication is ignored",
@@ -66,11 +84,13 @@ func TestValidateOrchestrator(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			errs, warnings := validateOrchestrator(tt.inst)
 			var got []string
-			for _, err := range validateOrchestrator(tt.inst) {
+			for _, err := range errs {
 				got = append(got, err.Field)
 			}
 			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantWarnings, warnings)
 		})
 	}
 }
@@ -99,10 +119,27 @@ func TestApplyOrchestrator(t *testing.T) {
 		},
 	}
 
-	t.Run("disabled on async sets unsafe flag", func(t *testing.T) {
+	t.Run("absent on async is deployed with its defaults", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
 		inst := instanceWithTopology(common.TopologyAsync, nil)
+		if err := applyOrchestrator(cr, inst, spec); err != nil {
+			t.Fatal(err)
+		}
+		assert.True(t, cr.Spec.Orchestrator.Enabled)
+		assert.False(t, cr.Spec.Unsafe.Orchestrator)
+		assert.Equal(t, defaultOrchestratorReplicas, cr.Spec.Orchestrator.Size)
+		assert.Empty(t, cr.Spec.Orchestrator.Resources, "capacity is never defaulted")
+		assert.Equal(t, defaultSchedulingPolicy(podComponentOrchestrator).Affinity, cr.Spec.Orchestrator.Affinity.Advanced)
+		assert.NotNil(t, cr.Spec.Toolkit)
+	})
+
+	t.Run("replicas 0 on async opts out and sets unsafe flag", func(t *testing.T) {
+		t.Parallel()
+		cr := &psv1.PerconaServerMySQL{}
+		inst := instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			common.ComponentOrchestrator: {Replicas: ptr32(0)},
+		})
 		if err := applyOrchestrator(cr, inst, spec); err != nil {
 			t.Fatal(err)
 		}
@@ -189,7 +226,7 @@ func TestApplyOrchestrator(t *testing.T) {
 		if cr.Spec.Orchestrator.Image != "example/orchestrator:dev" {
 			t.Fatalf("image: got %q", cr.Spec.Orchestrator.Image)
 		}
-		if cr.Spec.Orchestrator.Size != defaultOrchestratorSize {
+		if cr.Spec.Orchestrator.Size != defaultOrchestratorReplicas {
 			t.Fatalf("default size: got %d", cr.Spec.Orchestrator.Size)
 		}
 	})
@@ -229,9 +266,9 @@ func TestApplyOrchestrator(t *testing.T) {
 				common.ComponentTypeOrchestrator: spec.ComponentTypes[common.ComponentTypeOrchestrator],
 			},
 		}
-		// Orchestrator enabled (component present) so toolkit resolution is
-		// actually exercised — omitting the component sets unsafeFlags.orchestrator,
-		// which skips toolkit entirely.
+		// Orchestrator enabled so toolkit resolution is actually exercised:
+		// replicas: 0 sets unsafeFlags.orchestrator, which skips toolkit
+		// entirely.
 		inst := instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
 			common.ComponentOrchestrator: {},
 		})

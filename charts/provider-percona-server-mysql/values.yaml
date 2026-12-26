@@ -134,28 +134,92 @@ openeverest:
     # Deployment and the bundled operator:
     # argocd.argoproj.io/sync-wave: "-1"
 
-# -- Default cluster instance presets configuration
+# -- Cluster instance presets configuration
 # Each preset must have 'name', 'enabled', and 'spec' fields.
 # The 'spec' field contains the full ClusterInstancePresetSpec.
 # Note: The provider shortName will be automatically added to each preset name.
-presets: []
-  # Example preset structure:
-  # - name: standalone
+# 'default: true' makes a preset the default preset for its topology, the
+# one the CLI and the UI pre-select to size a new Instance and write into
+# it: at most one enabled preset per topology, and it must set
+# spec.topology.type. It takes effect once the provider names it in the
+# Provider's topologies.<name>.defaultPreset, which needs an OpenEverest
+# core release with that field; until then the chart only checks these
+# rules.
+#
+# The provider never defaults capacity: an Instance must set the engine's
+# storage.size, and resources left out mean no requests or limits. These
+# defaults are v1's "small" size for MySQL 8.4; the uiSchema pre-fills in
+# definition/topologies/*/topology.yaml equal them (TestDefaultSourcesAgree).
+presets:
+  - name: groupreplication-small
+    enabled: true
+    default: true
+    spec:
+      providerRef:
+        name: percona-server-mysql
+      topology:
+        type: groupreplication
+      components:
+        engine:
+          replicas: 3
+          resources:
+            limits:
+              cpu: "1"
+              memory: 3Gi
+          storage:
+            size: 25Gi
+        proxy:
+          type: router
+          replicas: 3
+          resources:
+            limits:
+              cpu: 200m
+              memory: 256Mi
+  - name: async-small
+    enabled: true
+    default: true
+    spec:
+      providerRef:
+        name: percona-server-mysql
+      topology:
+        type: async
+      components:
+        engine:
+          replicas: 3
+          resources:
+            limits:
+              cpu: "1"
+              memory: 3Gi
+          storage:
+            size: 25Gi
+        proxy:
+          type: haproxy
+          replicas: 3
+          resources:
+            limits:
+              cpu: 200m
+              memory: 200Mi
+  # Another preset, for example a single group-replication node for
+  # development:
+  # - name: dev
   #   enabled: true
   #   spec:
-  #     provider: percona-server-mysql
-  #     version: 1.0.0
+  #     providerRef:
+  #       name: percona-server-mysql
   #     topology:
-  #       type: standalone
+  #       type: groupreplication
   #     components:
   #       engine:
   #         replicas: 1
   #         resources:
   #           limits:
-  #             cpu: "1"
-  #             memory: 2Gi
+  #             cpu: 500m
+  #             memory: 1Gi
   #         storage:
   #           size: 10Gi
+  #       proxy:
+  #         type: router
+  #         replicas: 1
 
 # -- Additional environment variables to set on the provider container
 extraEnv: []

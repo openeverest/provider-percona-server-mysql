@@ -1,0 +1,96 @@
+---
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: core-defaults
+spec:
+  description: |
+    A minimal Instance per topology, an engine with only its storage size,
+    gets the provider's shape defaults (spec 015), which are frozen from this
+    provider's first release built for OpenEverest v2.0.0: 3 MySQL nodes, a
+    proxy of 3 nodes (MySQL Router on group replication, HAProxy on async),
+    3 Orchestrator nodes on async, preferred anti-affinity, and the
+    finalizers that delete the volumes with the Instance. Capacity is never
+    defaulted: the storage size is required, and no component gets requests
+    or limits. An absent proxy or orchestrator is deployed as if {}, and
+    replicas: 0 opts out of it. An Instance without a topology is a
+    group-replication cluster.
+    The Percona operator is scaled to 0 so only the provider's output is
+    checked, matching other integration suites.
+  catch:
+    - script:
+        content: kubectl -n $NAMESPACE get instance,ps.ps.percona.com -o yaml
+    - podLogs:
+        namespace: provider-system
+        selector: app.kubernetes.io/name=provider-percona-server-mysql
+        tail: 100
+  steps:
+    - name: scale-down-ps-operator
+      try:
+        - script:
+            content: |
+              kubectl -n provider-system scale deployment/provider-percona-server-mysql-ps-operator --replicas=0
+              kubectl -n provider-system wait --for=jsonpath='{.spec.replicas}'=0 deployment/provider-percona-server-mysql-ps-operator --timeout=60s
+              # Operator-created webhook has no endpoints once scaled to 0.
+              kubectl get validatingwebhookconfiguration -o name 2>/dev/null | while read -r name; do
+                case "$name" in
+                  # The provider's own Instance webhook.
+                  *.openeverest.io) ;;
+                  *percona-server-mysql*|*ps-operator*) kubectl delete "$name" --ignore-not-found ;;
+                esac
+              done
+        - assert:
+            file: 00-assert.yaml
+
+    - name: minimal-groupreplication
+      try:
+        - apply:
+            file: 10-create-groupreplication.yaml
+        - assert:
+            file: 10-assert.yaml
+
+    - name: minimal-async
+      try:
+        - apply:
+            file: 20-create-async.yaml
+        - assert:
+            file: 20-assert.yaml
+
+    - name: no-topology-is-groupreplication
+      try:
+        - apply:
+            file: 30-create-no-topology.yaml
+        - assert:
+            file: 30-assert.yaml
+
+    - name: replicas-0-opts-out
+      try:
+        - apply:
+            file: 40-create-opt-out.yaml
+        - assert:
+            file: 40-assert.yaml
+
+    - name: storage-size-required
+      try:
+        - script:
+            content: kubectl apply --dry-run=server -n $NAMESPACE -f 50-missing-storage-size.yaml
+            check:
+              ($error != null): true
+              (contains($stderr, 'spec.components[engine].storage.size')): true
+
+    # The operator, scaled to 0, cannot run its finalizers.
+    - name: delete-instances
+      try:
+        - script:
+            content: |
+              for name in defaults-gr defaults-async defaults-no-topology defaults-opt-out; do
+                kubectl -n $NAMESPACE delete instance/$name ps.ps.percona.com/$name --wait=false --ignore-not-found
+              done
+              sleep 5
+              for name in defaults-gr defaults-async defaults-no-topology defaults-opt-out; do
+                kubectl -n $NAMESPACE patch ps.ps.percona.com/$name -p '{"metadata":{"finalizers":null}}' --type merge || true
+              done
+        - script:
+            content: |
+              kubectl -n $NAMESPACE wait --for=delete instance --all --timeout=60s
+              kubectl -n $NAMESPACE wait --for=delete ps.ps.percona.com --all --timeout=60s
