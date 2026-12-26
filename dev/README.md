@@ -1,10 +1,11 @@
 # Provider development with Tilt
 
 This directory contains a [Tilt](https://tilt.dev/) setup for developing
-`provider-percona-server-mysql`. It installs the latest released OpenEverest v2 core and
-then builds and deploys this provider, with live-reload on every code change.
+`provider-percona-server-mysql`. It installs the OpenEverest v2 core release that `go.mod`
+requires and then builds and deploys this provider, with live-reload on every code change.
 
-You do **not** need a local checkout of the OpenEverest core.
+You do **not** need a local checkout of the OpenEverest core, unless `go.mod` requires a
+commit of core `main` rather than a release (see below).
 
 ## Prerequisites
 
@@ -65,32 +66,33 @@ All settings live in `dev/.env` (see `dev/.env.example`). Common options:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `INSTALL_OPENEVEREST` | `true` | Install the released OpenEverest core. |
-| `OPENEVEREST_VERSION` | `2.0.0-alpha.2` | Core chart version to install. |
+| `OPENEVEREST_VERSION` | _(the release in `go.mod`)_ | Core chart version to install. |
 | `PROVIDER_NAMESPACE` | `default` | Namespace for the provider + operator. |
 | `ENABLE_SEAWEEDFS` | `false` | Deploy SeaweedFS + a `BackupStorage` CR for backups. |
 | `K8S_CONTEXT` | _(unset)_ | Restrict Tilt to a specific Kubernetes context. |
 | `DOCKER_REGISTRY_URL` | _(unset)_ | Push images here instead of the cluster's local registry. |
 
-> **Note:** `OPENEVEREST_VERSION` is an exact version: the core release that
-> `go.mod` requires. v2 ships as pre-releases, which Helm's default "latest"
-> resolution skips — it would install v1, whose CRDs a v2 provider cannot use.
-> A range such as `>=2.0.0-0 <3.0.0` does not help either: SemVer sorts
-> pre-release labels alphabetically, so `2.0.0-dev.4` ranks above
-> `2.0.0-alpha.2`. Move it together with the core version in `go.mod`.
+> **Note:** left unset, `OPENEVEREST_VERSION` is the core release that `go.mod`
+> requires, so bumping `go.mod` moves it too. Set it only to an exact version:
+> v2 ships as pre-releases, which Helm's default "latest" resolution skips — it
+> would install v1, whose CRDs a v2 provider cannot use. A range such as
+> `>=2.0.0-0 <3.0.0` does not help either: SemVer sorts pre-release labels
+> alphabetically, so `2.0.0-dev.4` ranks above `2.0.0-alpha.2`.
 >
-> While `go.mod` requires a commit of core `main` whose contract has changed since
-> the last release, the chart's stamp is a development value, such as
-> `2.0.0-alpha.2.next`, and no released core serves this provider: the chart
-> refuses to install on one, and the provider would stay unready there. Run the
-> core from that commit instead (`make openeverest-ref` prints it), as described
-> below.
+> While `go.mod` requires a commit of core `main` (a pseudo-version) rather than a
+> release, no published chart or image is that core, and no released core serves
+> this provider: the chart's stamp is a development value, such as
+> `2.0.0-alpha.2.next`, and the chart refuses to install on a release. Tilt then
+> stops and asks you to run the core from that commit (`make openeverest-ref`
+> prints it), as described below.
 
 ## Developing the core and the provider together
 
 When you need to test against a locally built core (not a release), run two
 Tilt instances against the same cluster:
 
-1. In the **openeverest** core repo, start the core dev environment
+1. In the **openeverest** core repo, check out the commit `make openeverest-ref`
+   prints when `go.mod` requires one, and start the core dev environment
    (`make dev-up`). It manages `everest-system` and the core CRDs.
 2. In this repo, start the provider Tilt instance on a different port with the
    core installation disabled:

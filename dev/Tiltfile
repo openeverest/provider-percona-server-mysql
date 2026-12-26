@@ -1,7 +1,8 @@
 # Tiltfile for developing provider-percona-server-mysql.
 #
-# Installs the latest released OpenEverest v2 core, then builds and deploys this
-# provider with live-reload. You do NOT need a local checkout of the core.
+# Installs the OpenEverest v2 core release go.mod requires, then builds and
+# deploys this provider with live-reload. You do NOT need a local checkout of
+# the core, unless go.mod requires a commit of core main (see below).
 #
 # Usage:
 #   make dev-up            # create the k3d cluster and run `tilt up`
@@ -36,20 +37,21 @@ if os.path.exists(local_env_file):
 # the core from source in a separate Tilt instance.
 install_openeverest = str2bool(os.getenv('INSTALL_OPENEVEREST', 'true'))
 
-# Released OpenEverest core version to install: the release go.mod requires.
+# Released OpenEverest core version to install. Left empty, it is the release
+# go.mod requires, so bumping go.mod moves it too.
 #
 # An exact version, not "latest" and not a range. v2 ships as pre-releases,
 # which Helm's default resolution skips: it would install v1, whose CRDs a v2
 # provider cannot use. A range such as `>=2.0.0-0 <3.0.0` picks the wrong one:
 # SemVer sorts pre-release labels alphabetically, so 2.0.0-dev.4 ranks above
-# 2.0.0-alpha.2. Move this together with the core version in go.mod.
+# 2.0.0-alpha.2.
 #
-# While go.mod requires a commit of core main whose contract has changed since
-# the last release (the chart's stamp is then a development value, such as
-# 2.0.0-alpha.2.next), no released core serves this provider: the chart
-# refuses to install on it, and the provider would stay unready. Run the core
-# from that commit instead, with INSTALL_OPENEVEREST=false (see dev/README.md).
-openeverest_version = os.getenv('OPENEVEREST_VERSION', '2.0.0-alpha.2')
+# While go.mod requires a commit of core main (a pseudo-version) rather than a
+# release, no published chart or image is that core, and no released core
+# serves this provider: the chart refuses to install on it. Tilt then stops
+# and asks you to run the core from that commit, with INSTALL_OPENEVEREST=false
+# (see dev/README.md).
+openeverest_version = os.getenv('OPENEVEREST_VERSION', '')
 
 # Helm repository that hosts the OpenEverest core chart.
 openeverest_helm_repo = os.getenv(
@@ -75,6 +77,35 @@ provider_dir = os.path.realpath('{0}/..'.format(config.main_dir))
 chart_dir = '{0}/charts/provider-percona-server-mysql'.format(provider_dir)
 print('Using provider dir: {0}'.format(provider_dir))
 print('Using provider chart dir: {0}'.format(chart_dir))
+
+# ===========================
+# OpenEverest core version (go.mod)
+# ===========================
+def is_pseudo_version(v):
+    # A Go pseudo-version ends in -<14-digit UTC time>-<12-char commit>, e.g.
+    # v2.0.0-dev.2.0.20261226190048-63d363fe5ff9; a release such as
+    # v2.0.0-rc.1 does not.
+    parts = v.split('-')
+    if len(parts) < 3:
+        return False
+    timestamp = parts[-2].split('.')[-1]
+    return len(parts[-1]) == 12 and len(timestamp) == 14 and timestamp.isdigit()
+
+if install_openeverest and not openeverest_version:
+    core_module_version = str(local(
+        "cd '" + provider_dir + "' && " +
+        "go list -m -f '{{.Version}}' github.com/openeverest/openeverest/v2",
+        quiet=True)).strip()
+    if is_pseudo_version(core_module_version):
+        fail(('go.mod requires OpenEverest core commit {0} ({1}), which is ' +
+              'not a release: no published chart installs it. Run the core ' +
+              'from that commit (`make openeverest-ref` prints it) and start ' +
+              'this Tiltfile with INSTALL_OPENEVEREST=false; see ' +
+              'dev/README.md.').format(
+            core_module_version.split('-')[-1], core_module_version))
+    openeverest_version = core_module_version[1:]  # without the leading v
+print('OpenEverest core chart version: {0}'.format(
+    openeverest_version if install_openeverest else '(not installed)'))
 
 # ===========================
 # External cluster / registry
