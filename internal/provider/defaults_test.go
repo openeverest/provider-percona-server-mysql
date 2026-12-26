@@ -591,3 +591,18 @@ func keys[V any](m map[string]V) []string {
 	}
 	return out
 }
+
+// TestDefaultTopologyAgrees checks that the default topology the provider
+// declares for the CLI and the UI is the one Sync falls back to.
+func TestDefaultTopologyAgrees(t *testing.T) {
+	t.Parallel()
+
+	data, err := os.ReadFile("../../definition/provider.yaml")
+	require.NoError(t, err)
+	file := struct {
+		DefaultTopology string `json:"defaultTopology"`
+	}{}
+	require.NoError(t, yaml.Unmarshal(data, &file))
+
+	assert.Equal(t, defaultTopology, file.DefaultTopology)
+}
