@@ -321,7 +321,7 @@ func scheduleKeep(schedule oecorev1.InstanceBackupSchedule) (int, error) {
 		return 0, nil
 	}
 	if schedule.Retention.Type != oecorev1.BackupScheduleRetentionTypeCount {
-		return 0, fmt.Errorf("schedule %q: %s retention is not supported by Percona Server for MySQL, use count", schedule.Name, schedule.Retention.Type)
+		return 0, fmt.Errorf("schedule %q: %s retention is not supported by Percona Server for MySQL, use %s", schedule.Name, schedule.Retention.Type, oecorev1.BackupScheduleRetentionTypeCount)
 	}
 	return int(*schedule.Retention.Count), nil
 }

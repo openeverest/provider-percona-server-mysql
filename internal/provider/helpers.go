@@ -62,7 +62,7 @@ func serviceExposeFromComponent(svc *oecorev1.Service) psv1.ServiceExpose {
 		Type:        svc.Type,
 		Annotations: svc.Annotations,
 	}
-	if svc.Type == corev1.ServiceTypeLoadBalancer && svc.LoadBalancerSourceRanges != nil {
+	if svc.Type == corev1.ServiceTypeLoadBalancer {
 		ranges := svc.LoadBalancerSourceRanges.NormalizedSourceRanges()
 		if len(ranges) > 0 {
 			expose.LoadBalancerSourceRanges = []string(ranges)

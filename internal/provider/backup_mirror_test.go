@@ -68,7 +68,7 @@ func TestScheduleKeep(t *testing.T) {
 				Type:     oecorev1.BackupScheduleRetentionTypeTime,
 				Duration: "30d",
 			},
-			wantErr: `schedule "daily": time retention is not supported`,
+			wantErr: `schedule "daily": Time retention is not supported by Percona Server for MySQL, use Count`,
 		},
 	}
 

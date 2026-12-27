@@ -25,8 +25,8 @@ spec:
         annotations:
           test-annotation: "engine-lb"
         loadBalancerSourceRanges:
-            - "172.16.0.0/12"
-            - "192.168.1.101"
+          - "172.16.0.0/12"
+          - "192.168.1.101"
     proxy:
       type: haproxy
       replicas: 1
@@ -35,6 +35,6 @@ spec:
         annotations:
           test-annotation: "test-value"
         loadBalancerSourceRanges:
-            - "10.0.0.0/8"
-            - "192.168.1.100"
+          - "10.0.0.0/8"
+          - "192.168.1.100"
 

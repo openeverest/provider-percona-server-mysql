@@ -14,8 +14,8 @@ spec:
         annotations:
           test-annotation: "engine-cluster-ip"
         loadBalancerSourceRanges:
-            - "10.0.0.0/8"
-            - "192.168.1.100"
+          - "10.0.0.0/8"
+          - "192.168.1.100"
     proxy:
       type: haproxy
       replicas: 1
@@ -24,8 +24,8 @@ spec:
         annotations:
           test-annotation: "proxy-cluster-ip"
         loadBalancerSourceRanges:
-            - "172.16.0.0/12"
-            - "192.168.1.101"
+          - "172.16.0.0/12"
+          - "192.168.1.101"
 status:
   phase: Provisioned
   (conditions[?type == 'Ready'].status | [0]): "True"
