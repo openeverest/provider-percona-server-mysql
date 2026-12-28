@@ -30,6 +30,13 @@ components:
         type: backup
 name: percona-server-mysql
 
+# How OpenEverest shows the provider, published on the Provider CR. icon is a
+# square PNG or WebP of at most 16 KiB, relative to this directory.
+displayName: MySQL (PS)
+description: Highly available MySQL clusters powered by the Percona Operator for MySQL based on Percona Server for MySQL, with async replication and MySQL Group Replication topologies.
+vendor: OpenEverest
+icon: icon.png
+
 # Component types: the kind of the software each type runs, published as
 # Provider.spec.componentTypes.<type>.kind and matched by monitoring classes.
 # Router is not listed: it has no Prometheus endpoint to expose.
