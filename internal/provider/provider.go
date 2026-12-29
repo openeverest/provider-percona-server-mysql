@@ -114,9 +114,13 @@ func (p *Provider) Sync(c *controller.Context) error {
 		Spec: psv1.PerconaServerMySQLSpec{
 			CRVersion: psversion.Version(),
 
-			SecretsName:    c.Name() + "-secrets",
+			SecretsName:    credentialsSecret(c.Name()),
 			UpdateStrategy: appsv1.RollingUpdateStatefulSetStrategyType,
 		},
+	}
+
+	if err := moveUsersSecret(c, cluster.Spec.SecretsName); err != nil {
+		return err
 	}
 
 	tls, err := tlsParameters(c)

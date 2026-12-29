@@ -146,10 +146,10 @@ spec:
       try:
         - script:
             content: |
-              # The operator creates <name>-secrets; Sync copies apiKey into pmmservertoken.
+              # The operator creates <name>-credentials; Sync copies apiKey into pmmservertoken.
               for i in $(seq 1 60); do
                 host=$(kubectl get ps.ps.percona.com/ps-src -n "$NAMESPACE" -o jsonpath='{.spec.pmm.serverHost}' 2>/dev/null || true)
-                token=$(kubectl get secret/ps-src-secrets -n "$NAMESPACE" -o jsonpath='{.data.pmmservertoken}' 2>/dev/null || true)
+                token=$(kubectl get secret/ps-src-credentials -n "$NAMESPACE" -o jsonpath='{.data.pmmservertoken}' 2>/dev/null || true)
                 internal=$(kubectl get secret/internal-ps-src -n "$NAMESPACE" -o jsonpath='{.data.pmmservertoken}' 2>/dev/null || true)
                 expected=$(kubectl get secret/mc-pmm-secret -n "$NAMESPACE" -o jsonpath='{.data.apiKey}' 2>/dev/null || true)
                 if [ "$host" = "pmm-server.pmm.svc" ] && [ -n "$expected" ] && [ "$token" = "$expected" ] && [ "$internal" = "$expected" ]; then
@@ -159,7 +159,7 @@ spec:
               done
               echo "PMM spec or pmmservertoken was not applied" >&2
               kubectl -n "$NAMESPACE" get ps.ps.percona.com/ps-src -o yaml || true
-              kubectl -n "$NAMESPACE" get secret/ps-src-secrets -o yaml || true
+              kubectl -n "$NAMESPACE" get secret/ps-src-credentials -o yaml || true
               exit 1
       catch:
         - script:

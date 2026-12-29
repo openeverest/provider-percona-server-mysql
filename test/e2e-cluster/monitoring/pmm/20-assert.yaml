@@ -22,7 +22,7 @@ spec:
 apiVersion: v1
 kind: Secret
 metadata:
-  name: ps-mon-secrets
+  name: ps-mon-credentials
 type: Opaque
 data:
   pmmservertoken: YWJjZGVm

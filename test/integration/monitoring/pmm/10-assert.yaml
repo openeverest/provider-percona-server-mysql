@@ -84,7 +84,7 @@ spec:
 apiVersion: v1
 kind: Secret
 metadata:
-  name: test-ps-cluster-secrets
+  name: test-ps-cluster-credentials
 type: Opaque
 data:
   pmmservertoken: YWJjZGVm

@@ -3,7 +3,7 @@
 apiVersion: v1
 kind: Secret
 metadata:
-  name: src-ps-cluster-secrets
+  name: src-ps-cluster-credentials
 type: Opaque
 stringData:
   root: test-password
