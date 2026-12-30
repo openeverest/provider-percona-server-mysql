@@ -104,7 +104,7 @@ The provider chart is published as an OCI artifact:
 helm install provider-percona-server-mysql \
   oci://ghcr.io/openeverest/charts/provider-percona-server-mysql \
   --version <chart-version> \
-  --namespace everest-system
+  --namespace openeverest-system
 ```
 
 The operator is bundled as a chart dependency (`ps-operator`, configured with
@@ -142,7 +142,7 @@ Upgrade and uninstall:
 
 ```bash
 helm upgrade provider-percona-server-mysql oci://ghcr.io/openeverest/charts/provider-percona-server-mysql
-helm uninstall provider-percona-server-mysql --namespace everest-system
+helm uninstall provider-percona-server-mysql --namespace openeverest-system
 ```
 
 Uninstalling the chart does **not** delete running `Instance` resources or their data.
@@ -440,7 +440,7 @@ and fail when the tagged commit is stamped with another release or the chart is 
 ## Troubleshooting
 
 ```bash
-kubectl logs -n everest-system deploy/provider-percona-server-mysql -f
+kubectl logs -n openeverest-system deploy/provider-percona-server-mysql -f
 ```
 
 | Symptom | Where to look |

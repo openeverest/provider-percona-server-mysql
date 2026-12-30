@@ -65,7 +65,9 @@ All settings live in `dev/.env` (see `dev/.env.example`). Common options:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `INSTALL_OPENEVEREST` | `true` | Install the released OpenEverest core. |
-| `OPENEVEREST_VERSION` | `2.0.0-alpha.2` | Core chart version to install. |
+| `OPENEVEREST_VERSION` | `2.0.0-rc.1` | Core chart version to install. |
+| `OPENEVEREST_HELM_REPO` | `https://openeverest.io/openeverest` | Helm repository of the core chart. |
+| `OPENEVEREST_NAMESPACE` | `openeverest-system` | Namespace the OpenEverest core is installed into. |
 | `PROVIDER_NAMESPACE` | `default` | Namespace for the provider + operator. |
 | `ENABLE_SEAWEEDFS` | `false` | Deploy SeaweedFS + a `BackupStorage` CR for backups. |
 | `K8S_CONTEXT` | _(unset)_ | Restrict Tilt to a specific Kubernetes context. |
@@ -76,7 +78,7 @@ All settings live in `dev/.env` (see `dev/.env.example`). Common options:
 > resolution skips — it would install v1, whose CRDs a v2 provider cannot use.
 > A range such as `>=2.0.0-0 <3.0.0` does not help either: SemVer sorts
 > pre-release labels alphabetically, so `2.0.0-dev.4` ranks above
-> `2.0.0-alpha.2`. Move it together with the core version in `go.mod`.
+> `2.0.0-rc.1`. Move it together with the core version in `go.mod`.
 >
 > While `go.mod` requires a commit of core `main` whose contract has changed since
 > the last release, the chart's stamp is a development value, such as
@@ -91,7 +93,7 @@ When you need to test against a locally built core (not a release), run two
 Tilt instances against the same cluster:
 
 1. In the **openeverest** core repo, start the core dev environment
-   (`make dev-up`). It manages `everest-system` and the core CRDs.
+   (`make dev-up`). It manages `openeverest-system` and the core CRDs.
 2. In this repo, start the provider Tilt instance on a different port with the
    core installation disabled:
 
