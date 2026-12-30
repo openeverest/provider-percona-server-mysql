@@ -1,4 +1,4 @@
-apiVersion: backup.openeverest.io/v1alpha1
+apiVersion: backup.openeverest.io/v1
 kind: BackupStorage
 metadata:
   name: seaweedfs-storage
@@ -8,7 +8,7 @@ status:
 ---
 # The class the chart installs, once the provider has accepted it and
 # core has judged it compatible with the provider.
-apiVersion: backup.openeverest.io/v1alpha1
+apiVersion: backup.openeverest.io/v1
 kind: BackupClass
 metadata:
   name: ps
@@ -22,7 +22,7 @@ spec:
   providerManaged:
     providerRef:
       name: percona-server-mysql
-    supportsPITR: false
+    pitr: None
 status:
   (conditions[?type == 'Accepted'].status | [0]): "True"
   (providers[?name == 'percona-server-mysql'].compatibility | [0]): Compatible
@@ -32,7 +32,7 @@ kind: Secret
 metadata:
   name: mc-pmm-secret
 ---
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringConfig
 metadata:
   name: mc-pmm

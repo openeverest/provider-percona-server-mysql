@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	cmmeta "github.com/cert-manager/cert-manager/pkg/apis/meta/v1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -45,7 +45,7 @@ func testContext(t *testing.T, params *definition.Parameters, objs ...runtime.Ob
 	}
 	cl := builder.Build()
 
-	inst := &corev1alpha1.Instance{
+	inst := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      testInstanceName,
 			Namespace: testNamespace,
@@ -216,7 +216,7 @@ func errorFields(errs field.ErrorList) []string {
 }
 
 // testInstance is the Instance testContext would build, in the given phase.
-func testInstance(t *testing.T, params *definition.Parameters, phase corev1alpha1.InstancePhase) *corev1alpha1.Instance {
+func testInstance(t *testing.T, params *definition.Parameters, phase oecorev1.InstancePhase) *oecorev1.Instance {
 	t.Helper()
 	in := testContext(t, params).Instance()
 	in.Status.Phase = phase
@@ -322,35 +322,35 @@ func TestValidateTLSTransition(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		old, new *definition.Parameters
-		oldPhase corev1alpha1.InstancePhase
+		oldPhase oecorev1.InstancePhase
 		noOld    bool
 		fields   []string
 	}{
 		{name: "no old instance", new: secret("new-certs"), noOld: true},
-		{name: "pending instance can change", old: secret("old-certs"), new: secret("new-certs"), oldPhase: corev1alpha1.InstancePhasePending},
+		{name: "pending instance can change", old: secret("old-certs"), new: secret("new-certs"), oldPhase: oecorev1.InstancePhasePending},
 		{
 			name:     "changing certificate secret rejected",
 			old:      secret("old-certs"),
 			new:      secret("new-certs"),
-			oldPhase: corev1alpha1.InstancePhaseProvisioned,
+			oldPhase: oecorev1.InstancePhaseProvisioned,
 			fields:   []string{"spec.parameters.tls.certificateSecretName"},
 		},
 		{
 			name:     "changing issuer rejected",
 			old:      issuer("old-issuer"),
 			new:      issuer("new-issuer"),
-			oldPhase: corev1alpha1.InstancePhaseProvisioned,
+			oldPhase: oecorev1.InstancePhaseProvisioned,
 			fields:   []string{"spec.parameters.tls.issuer"},
 		},
 		{
 			name:     "naming the default secret is no change",
 			new:      secret(testInstanceName + "-ssl"),
-			oldPhase: corev1alpha1.InstancePhaseProvisioned,
+			oldPhase: oecorev1.InstancePhaseProvisioned,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var old *corev1alpha1.Instance
+			var old *oecorev1.Instance
 			if !tc.noOld {
 				old = testInstance(t, tc.old, tc.oldPhase)
 			}
@@ -612,7 +612,7 @@ func TestGateTLSNamesReissuesApprovedChange(t *testing.T) {
 	tls := definition.TLSParameters{AdditionalNames: wanted}
 	c := testContext(t, &definition.Parameters{TLS: &tls},
 		existingCluster("old.example.com"), operatorCertificate("*.db-mysql", "old.example.com", "db-mysql-primary"))
-	c.Instance().Spec.Maintenance = &corev1alpha1.MaintenanceSpec{Approved: tlsNamesToken(wanted)}
+	c.Instance().Spec.Maintenance = &oecorev1.MaintenanceSpec{Approved: tlsNamesToken(wanted)}
 	cluster := &psv1.PerconaServerMySQL{}
 	configureTLS(c, cluster, tls)
 

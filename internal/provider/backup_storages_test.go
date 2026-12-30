@@ -15,10 +15,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
@@ -36,13 +36,13 @@ const (
 	bsTestStorageClassUID = "s3-uid"
 )
 
-var bsTestProviderSpec = corev1alpha1.ProviderSpec{
+var bsTestProviderSpec = oecorev1.ProviderSpec{
 	DefaultVersion: "8.4.7",
-	Versions:       []corev1alpha1.VersionBundle{{Name: "8.4.7"}},
-	ComponentTypes: map[string]corev1alpha1.ComponentType{
+	Versions:       []oecorev1.VersionBundle{{Name: "8.4.7"}},
+	ComponentTypes: map[string]oecorev1.ComponentType{
 		common.ComponentBackup: {
 			DefaultVersion: "8.4.0-6.1",
-			Versions:       []corev1alpha1.ComponentVersion{{Version: "8.4.0-6.1", Image: "percona/percona-xtrabackup:8.4.0-6.1"}},
+			Versions:       []oecorev1.ComponentVersion{{Version: "8.4.0-6.1", Image: "percona/percona-xtrabackup:8.4.0-6.1"}},
 		},
 	},
 }
@@ -51,49 +51,49 @@ var bsTestProviderSpec = corev1alpha1.ProviderSpec{
 // with a client whose calls go through funcs; objs are what the cluster
 // holds besides the Instance, its Provider, the ps BackupClass and the s3
 // BackupStorageClass.
-func backupContext(t *testing.T, entries []corev1alpha1.InstanceBackupStorage, funcs interceptor.Funcs, objs ...client.Object) *controller.Context {
+func backupContext(t *testing.T, entries []oecorev1.InstanceBackupStorage, funcs interceptor.Funcs, objs ...client.Object) *controller.Context {
 	t.Helper()
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
-	require.NoError(t, corev1alpha1.AddToScheme(scheme))
-	require.NoError(t, backupv1alpha1.AddToScheme(scheme))
+	require.NoError(t, oecorev1.AddToScheme(scheme))
+	require.NoError(t, backupv1.AddToScheme(scheme))
 	require.NoError(t, psv1.AddToScheme(scheme))
 
-	in := &corev1alpha1.Instance{
+	in := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: bsTestInstance, Namespace: bsTestNamespace, UID: "instance-uid"},
-		Spec: corev1alpha1.InstanceSpec{
-			Backup: &corev1alpha1.InstanceBackupSpec{
+		Spec: oecorev1.InstanceSpec{
+			Backup: &oecorev1.InstanceBackupSpec{
 				Enabled:  true,
-				ClassRef: commonv1alpha1.ObjectRef{Name: backupClassName},
+				ClassRef: commonv1.ObjectRef{Name: backupClassName},
 				Storages: entries,
 			},
 		},
 	}
-	provider := &corev1alpha1.Provider{
+	provider := &oecorev1.Provider{
 		ObjectMeta: metav1.ObjectMeta{Name: common.ProviderName},
 		Spec:       bsTestProviderSpec,
 	}
-	class := &backupv1alpha1.BackupClass{
+	class := &backupv1.BackupClass{
 		ObjectMeta: metav1.ObjectMeta{Name: backupClassName, UID: bsTestClassUID, Generation: 1},
-		Spec: backupv1alpha1.BackupClassSpec{
-			ExecutionMode: backupv1alpha1.BackupExecutionModeProviderManaged,
-			BackupStorageClasses: []backupv1alpha1.BackupStorageClassSupport{
+		Spec: backupv1.BackupClassSpec{
+			ExecutionMode: backupv1.BackupExecutionModeProviderManaged,
+			BackupStorageClasses: []backupv1.BackupStorageClassSupport{
 				{Name: "s3", AuthModes: []string{"AccessKey"}},
 			},
 		},
 	}
-	storageClass := &backupv1alpha1.BackupStorageClass{
+	storageClass := &backupv1.BackupStorageClass{
 		ObjectMeta: metav1.ObjectMeta{Name: "s3", UID: bsTestStorageClassUID, Generation: 1},
 	}
 	cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(append(objs, in, provider, class, storageClass)...).WithInterceptorFuncs(funcs).Build()
 	return controller.NewContext(context.Background(), cl, in, provider.Name)
 }
 
-func bsEntry(name string, schedules ...string) corev1alpha1.InstanceBackupStorage {
-	entry := corev1alpha1.InstanceBackupStorage{StorageRef: commonv1alpha1.ObjectRef{Name: name}}
+func bsEntry(name string, schedules ...string) oecorev1.InstanceBackupStorage {
+	entry := oecorev1.InstanceBackupStorage{StorageRef: commonv1.ObjectRef{Name: name}}
 	for _, s := range schedules {
-		entry.Schedules = append(entry.Schedules, corev1alpha1.InstanceBackupSchedule{Name: s, Enabled: true, Cron: "0 2 * * *"})
+		entry.Schedules = append(entry.Schedules, oecorev1.InstanceBackupSchedule{Name: s, Enabled: true, Cron: "0 2 * * *"})
 	}
 	return entry
 }
@@ -101,31 +101,31 @@ func bsEntry(name string, schedules ...string) corev1alpha1.InstanceBackupStorag
 // bsStorage is an s3 BackupStorage in acme-backups/ps. When accepted is
 // set, it is Accepted for its generation and core has judged it Compatible
 // with the ps BackupClass.
-func bsStorage(name string, accepted bool, parameters string, tls *commonv1alpha1.TLSConfig) *backupv1alpha1.BackupStorage {
-	bs := &backupv1alpha1.BackupStorage{
+func bsStorage(name string, accepted bool, parameters string, tls *commonv1.TLSConfig) *backupv1.BackupStorage {
+	bs := &backupv1.BackupStorage{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: bsTestNamespace, Generation: 1},
-		Spec: backupv1alpha1.BackupStorageSpec{
-			BackupStorageClassRef: commonv1alpha1.ObjectRef{Name: "s3"},
-			Location:              backupv1alpha1.BackupStorageLocation{ObjectStore: &backupv1alpha1.ObjectStoreLocation{Bucket: bsTestBucket, Prefix: "ps"}},
+		Spec: backupv1.BackupStorageSpec{
+			BackupStorageClassRef: commonv1.ObjectRef{Name: "s3"},
+			Location:              backupv1.BackupStorageLocation{ObjectStore: &backupv1.ObjectStoreLocation{Bucket: bsTestBucket, Prefix: "ps"}},
 			Parameters:            &runtime.RawExtension{Raw: []byte(parameters)},
-			Authentication: commonv1alpha1.Authentication{
+			Authentication: commonv1.Authentication{
 				Mode:                 "AccessKey",
-				CredentialsSecretRef: &commonv1alpha1.SecretRef{Name: bsTestCredentials},
+				CredentialsSecretRef: &commonv1.SecretRef{Name: bsTestCredentials},
 			},
 			TLS: tls,
 		},
 	}
 	if accepted {
 		bs.Status.Conditions = []metav1.Condition{{
-			Type:               backupv1alpha1.BackupStorageConditionAccepted,
+			Type:               backupv1.BackupStorageConditionAccepted,
 			Status:             metav1.ConditionTrue,
-			Reason:             backupv1alpha1.ReasonAccepted,
+			Reason:             backupv1.ReasonAccepted,
 			ObservedGeneration: 1,
 		}}
-		bs.Status.BackupClasses = []backupv1alpha1.BackupClassVerdict{{
+		bs.Status.BackupClasses = []backupv1.BackupClassVerdict{{
 			Name:          backupClassName,
-			Compatibility: backupv1alpha1.CompatibilityCompatible,
-			Observed: backupv1alpha1.BackupClassVerdictInputs{
+			Compatibility: commonv1.CompatibilityCompatible,
+			Observed: backupv1.BackupClassVerdictInputs{
 				StorageGeneration:      1,
 				ClassUID:               bsTestClassUID,
 				ClassGeneration:        1,
@@ -193,7 +193,7 @@ func TestBackupStorageRender(t *testing.T) {
 	tests := []struct {
 		name       string
 		parameters string
-		tls        *commonv1alpha1.TLSConfig
+		tls        *commonv1.TLSConfig
 		want       *psv1.BackupStorageSpec
 	}{
 		{
@@ -244,7 +244,7 @@ func TestBackupStorageRender(t *testing.T) {
 		{
 			name:       "skipping certificate verification turns verifyTLS off",
 			parameters: bsTestS3,
-			tls:        &commonv1alpha1.TLSConfig{InsecureSkipVerify: true},
+			tls:        &commonv1.TLSConfig{InsecureSkipVerify: true},
 			want: &psv1.BackupStorageSpec{
 				Type: psv1.BackupStorageS3,
 				S3: &psv1.BackupStorageS3Spec{
@@ -262,7 +262,7 @@ func TestBackupStorageRender(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			objs := append(bsSecrets(), bsStorage("main", true, tt.parameters, tt.tls))
-			c := backupContext(t, []corev1alpha1.InstanceBackupStorage{bsEntry("main", "daily")}, interceptor.Funcs{}, objs...)
+			c := backupContext(t, []oecorev1.InstanceBackupStorage{bsEntry("main", "daily")}, interceptor.Funcs{}, objs...)
 			cluster := &psv1.PerconaServerMySQL{}
 
 			require.NoError(t, applyBackupSettings(c, cluster))
@@ -280,13 +280,13 @@ func TestBackupStorageRender(t *testing.T) {
 func TestBackupStorageHoldRule(t *testing.T) {
 	t.Parallel()
 
-	customCA := &commonv1alpha1.TLSConfig{CA: &commonv1alpha1.CABundleSource{
-		SecretKeyRef: &commonv1alpha1.SecretKeyRef{Name: bsTestCA, Key: "ca.crt"},
+	customCA := &commonv1.TLSConfig{CA: &commonv1.CABundleSource{
+		SecretKeyRef: &commonv1.SecretKeyRef{Name: bsTestCA, Key: "ca.crt"},
 	}}
 
 	tests := []struct {
 		name          string
-		storage       *backupv1alpha1.BackupStorage
+		storage       *backupv1.BackupStorage
 		live          *psv1.PerconaServerMySQL
 		wantStorages  map[string]*psv1.BackupStorageSpec
 		wantSchedules int
@@ -298,20 +298,20 @@ func TestBackupStorageHoldRule(t *testing.T) {
 			live:          bsLiveCluster("main"),
 			wantStorages:  map[string]*psv1.BackupStorageSpec{"main": bsHeld("main")},
 			wantSchedules: 1,
-			wantReason:    corev1alpha1.ReasonBackupStorageNotAccepted,
+			wantReason:    oecorev1.ReasonBackupStorageNotAccepted,
 		},
 		{
 			name:         "a storage that is not Accepted is not added",
 			storage:      bsStorage("main", false, bsTestS3, nil),
 			wantStorages: map[string]*psv1.BackupStorageSpec{},
-			wantReason:   corev1alpha1.ReasonBackupStorageNotAccepted,
+			wantReason:   oecorev1.ReasonBackupStorageNotAccepted,
 		},
 		{
 			name:          "a missing storage keeps the live block",
 			live:          bsLiveCluster("main"),
 			wantStorages:  map[string]*psv1.BackupStorageSpec{"main": bsHeld("main")},
 			wantSchedules: 1,
-			wantReason:    corev1alpha1.ReasonBackupStorageNotFound,
+			wantReason:    oecorev1.ReasonBackupStorageNotFound,
 		},
 		{
 			name:          "a parameter the provider does not know is rejected and held",
@@ -319,7 +319,7 @@ func TestBackupStorageHoldRule(t *testing.T) {
 			live:          bsLiveCluster("main"),
 			wantStorages:  map[string]*psv1.BackupStorageSpec{"main": bsHeld("main")},
 			wantSchedules: 1,
-			wantReason:    corev1alpha1.ReasonUnsupportedParameter,
+			wantReason:    oecorev1.ReasonUnsupportedParameter,
 		},
 		{
 			name:          "a custom CA the operator cannot verify against is rejected and held",
@@ -327,13 +327,13 @@ func TestBackupStorageHoldRule(t *testing.T) {
 			live:          bsLiveCluster("main"),
 			wantStorages:  map[string]*psv1.BackupStorageSpec{"main": bsHeld("main")},
 			wantSchedules: 1,
-			wantReason:    corev1alpha1.ReasonTLSOptionUnsupported,
+			wantReason:    oecorev1.ReasonTLSOptionUnsupported,
 		},
 		{
 			name:         "a custom CA is rejected and not added",
 			storage:      bsStorage("main", true, bsTestS3, customCA),
 			wantStorages: map[string]*psv1.BackupStorageSpec{},
-			wantReason:   corev1alpha1.ReasonTLSOptionUnsupported,
+			wantReason:   oecorev1.ReasonTLSOptionUnsupported,
 		},
 	}
 	for _, tt := range tests {
@@ -346,7 +346,7 @@ func TestBackupStorageHoldRule(t *testing.T) {
 			if tt.live != nil {
 				objs = append(objs, tt.live)
 			}
-			c := backupContext(t, []corev1alpha1.InstanceBackupStorage{bsEntry("main", "daily")}, interceptor.Funcs{}, objs...)
+			c := backupContext(t, []oecorev1.InstanceBackupStorage{bsEntry("main", "daily")}, interceptor.Funcs{}, objs...)
 			cluster := &psv1.PerconaServerMySQL{}
 
 			require.NoError(t, applyBackupSettings(c, cluster))
@@ -371,7 +371,7 @@ func TestBackupStorageAPIErrorsFailSync(t *testing.T) {
 		},
 	}
 	objs := append(bsSecrets(), bsStorage("main", true, bsTestS3, nil), bsLiveCluster("main"))
-	c := backupContext(t, []corev1alpha1.InstanceBackupStorage{bsEntry("main")}, funcs, objs...)
+	c := backupContext(t, []oecorev1.InstanceBackupStorage{bsEntry("main")}, funcs, objs...)
 
 	err := applyBackupSettings(c, &psv1.PerconaServerMySQL{})
 

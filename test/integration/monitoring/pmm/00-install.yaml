@@ -1,7 +1,7 @@
 ---
 # The monitoring-pmm chart's pmm class, rendered with its default values and
 # without its display fields and UI hints, under a test-local name.
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringClass
 metadata:
   name: pmm-it
@@ -57,7 +57,7 @@ type: Opaque
 data:
   token: YWJjZGVm
 ---
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringDestination
 metadata:
   name: pmm-it

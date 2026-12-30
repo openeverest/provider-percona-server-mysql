@@ -1,4 +1,4 @@
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-ps-cluster
@@ -25,14 +25,14 @@ spec:
 # Core materialises one binding for the entry; it resolves to ProviderManaged
 # and the provider reports it Configured, flagged because pmm-client does not
 # verify the PMM server certificate.
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringBinding
 metadata:
   labels:
     core.openeverest.io/instance: test-ps-cluster
     monitoring.openeverest.io/entry: pmm
   ownerReferences:
-    - apiVersion: core.openeverest.io/v1alpha1
+    - apiVersion: core.openeverest.io/v1
       kind: Instance
       name: test-ps-cluster
 spec:
@@ -89,7 +89,7 @@ type: Opaque
 data:
   pmmservertoken: YWJjZGVm
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-ps-cluster

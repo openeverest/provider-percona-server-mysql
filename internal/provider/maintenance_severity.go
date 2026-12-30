@@ -15,13 +15,13 @@
 package provider
 
 import (
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 )
 
 // MaintenanceRollingRestart promises that connections merely blip and
 // reconnect while nodes restart one at a time, with high availability
-// preserved throughout (see api/core/v1alpha1.MaintenanceRollingRestart).
+// preserved throughout (see api/core/v1.MaintenanceRollingRestart).
 // That only holds when a second engine replica is up to take over while the
 // first one restarts. With a single running replica, that one instance
 // restarting IS the outage: writes fail for as long as the pod takes to
@@ -52,4 +52,3 @@ func engineSize(live *psv1.PerconaServerMySQL) int32 {
 	}
 	return live.Spec.MySQL.Size
 }
-

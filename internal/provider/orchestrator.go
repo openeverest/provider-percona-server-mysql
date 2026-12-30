@@ -3,7 +3,7 @@ package provider
 import (
 	"fmt"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
@@ -19,7 +19,7 @@ const orchestratorOptOutWarning = "spec.components[orchestrator].replicas is 0: 
 //
 // replicas: 0 turns it off (with a warning); any other size of at least 1
 // is allowed (see allowAnyLayout).
-func validateOrchestrator(inst *corev1alpha1.Instance) (field.ErrorList, []string) {
+func validateOrchestrator(inst *oecorev1.Instance) (field.ErrorList, []string) {
 	if effectiveTopologyType(inst) != common.TopologyAsync {
 		return nil, nil
 	}
@@ -44,7 +44,7 @@ func validateOrchestrator(inst *corev1alpha1.Instance) (field.ErrorList, []strin
 // On async, an absent orchestrator is deployed as if {}, and only
 // replicas: 0 sets unsafeFlags.orchestrator to run without one. Image comes
 // from the version catalog unless the user overrides ComponentSpec.Image.
-func applyOrchestrator(cr *psv1.PerconaServerMySQL, inst *corev1alpha1.Instance, spec *corev1alpha1.ProviderSpec) error {
+func applyOrchestrator(cr *psv1.PerconaServerMySQL, inst *oecorev1.Instance, spec *oecorev1.ProviderSpec) error {
 	topology := effectiveTopologyType(inst)
 	if topology != common.TopologyAsync {
 		cr.Spec.Orchestrator = psv1.OrchestratorSpec{Enabled: false}
@@ -78,7 +78,7 @@ func applyOrchestrator(cr *psv1.PerconaServerMySQL, inst *corev1alpha1.Instance,
 	return applyToolkit(cr, spec, topology)
 }
 
-func applyToolkit(cr *psv1.PerconaServerMySQL, spec *corev1alpha1.ProviderSpec, topology string) error {
+func applyToolkit(cr *psv1.PerconaServerMySQL, spec *oecorev1.ProviderSpec, topology string) error {
 	if topology != common.TopologyAsync || cr.Spec.Unsafe.Orchestrator {
 		cr.Spec.Toolkit = nil
 		return nil

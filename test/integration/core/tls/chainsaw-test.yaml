@@ -109,7 +109,7 @@ spec:
               kubectl -n $NAMESPACE delete instance/test-ps-tls ps.ps.percona.com/test-ps-tls --wait=false --ignore-not-found && sleep 5
               kubectl -n $NAMESPACE patch ps.ps.percona.com/test-ps-tls -p '{"metadata":{"finalizers":null}}' --type merge || true
         - wait:
-            apiVersion: core.openeverest.io/v1alpha1
+            apiVersion: core.openeverest.io/v1
             kind: Instance
             name: test-ps-tls
             for:

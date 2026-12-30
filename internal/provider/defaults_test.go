@@ -19,11 +19,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/yaml"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/v2/api/monitoring/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	monitoringv1 "github.com/openeverest/openeverest/api/v2/monitoring/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
@@ -36,8 +36,8 @@ const (
 func TestEngineDefaults(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, int32(3), replicasOr(corev1alpha1.ComponentSpec{}, defaultEngineReplicas))
-	assert.Equal(t, int32(1), replicasOr(corev1alpha1.ComponentSpec{Replicas: new(int32(1))}, defaultEngineReplicas))
+	assert.Equal(t, int32(3), replicasOr(oecorev1.ComponentSpec{}, defaultEngineReplicas))
+	assert.Equal(t, int32(1), replicasOr(oecorev1.ComponentSpec{Replicas: new(int32(1))}, defaultEngineReplicas))
 }
 
 // withLimits returns resource requirements with the given limits and no
@@ -72,7 +72,7 @@ func TestResources(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tt.want, resources(corev1alpha1.ComponentSpec{Resources: tt.resources}))
+			assert.Equal(t, tt.want, resources(oecorev1.ComponentSpec{Resources: tt.resources}))
 		})
 	}
 }
@@ -80,13 +80,13 @@ func TestResources(t *testing.T) {
 func TestValidateEngine(t *testing.T) {
 	t.Parallel()
 
-	sized := &corev1alpha1.Storage{Size: resource.MustParse("25Gi")}
+	sized := &oecorev1.Storage{Size: resource.MustParse("25Gi")}
 	memory := withLimits("", "3Gi")
 	for _, tt := range []struct {
 		name         string
 		replicas     *int32
 		resources    *corev1.ResourceRequirements
-		storage      *corev1alpha1.Storage
+		storage      *oecorev1.Storage
 		want         []string
 		wantWarnings []string
 	}{
@@ -95,11 +95,11 @@ func TestValidateEngine(t *testing.T) {
 		{name: "zero replicas are rejected", replicas: new(int32(0)), resources: memory, storage: sized, want: []string{"spec.components[engine].replicas"}},
 		{name: "negative replicas are rejected", replicas: new(int32(-1)), resources: memory, storage: sized, want: []string{"spec.components[engine].replicas"}},
 		{name: "absent storage is rejected: its size is required", resources: memory, want: []string{"spec.components[engine].storage.size"}},
-		{name: "storage {} is rejected", resources: memory, storage: &corev1alpha1.Storage{}, want: []string{"spec.components[engine].storage.size"}},
+		{name: "storage {} is rejected", resources: memory, storage: &oecorev1.Storage{}, want: []string{"spec.components[engine].storage.size"}},
 		{
 			name:      "a storage class alone is rejected",
 			resources: memory,
-			storage:   &corev1alpha1.Storage{StorageClass: new("fast")},
+			storage:   &oecorev1.Storage{StorageClass: new("fast")},
 			want:      []string{"spec.components[engine].storage.size"},
 		},
 		{name: "absent resources are allowed, with a warning", storage: sized, wantWarnings: []string{engineNoMemoryLimitWarning}},
@@ -124,7 +124,7 @@ func TestValidateEngine(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			inst := instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+			inst := instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 				common.ComponentEngine: {Replicas: tt.replicas, Resources: tt.resources, Storage: tt.storage},
 			})
 			errs, warnings := validateEngine(inst)
@@ -141,31 +141,31 @@ func TestValidateEngine(t *testing.T) {
 // syncCluster runs Sync on an Instance with the given topology and components,
 // against the Provider spec the chart ships, and returns the
 // PerconaServerMySQL it applies.
-func syncCluster(t *testing.T, topology string, components map[string]corev1alpha1.ComponentSpec) *psv1.PerconaServerMySQL {
+func syncCluster(t *testing.T, topology string, components map[string]oecorev1.ComponentSpec) *psv1.PerconaServerMySQL {
 	t.Helper()
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
-	require.NoError(t, corev1alpha1.AddToScheme(scheme))
-	require.NoError(t, backupv1alpha1.AddToScheme(scheme))
-	require.NoError(t, monitoringv1alpha1.AddToScheme(scheme))
+	require.NoError(t, oecorev1.AddToScheme(scheme))
+	require.NoError(t, backupv1.AddToScheme(scheme))
+	require.NoError(t, monitoringv1.AddToScheme(scheme))
 	require.NoError(t, psv1.AddToScheme(scheme))
 
 	data, err := os.ReadFile(providerSpecPath)
 	require.NoError(t, err)
-	provider := &corev1alpha1.Provider{}
+	provider := &oecorev1.Provider{}
 	require.NoError(t, yaml.Unmarshal(data, provider))
 	provider.Name = common.ProviderName
 
-	in := &corev1alpha1.Instance{
+	in := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "db", Namespace: "team-a", UID: "instance-uid"},
-		Spec: corev1alpha1.InstanceSpec{
-			ProviderRef: commonv1alpha1.ObjectRef{Name: common.ProviderName},
+		Spec: oecorev1.InstanceSpec{
+			ProviderRef: commonv1.ObjectRef{Name: common.ProviderName},
 			Components:  components,
 		},
 	}
 	if topology != "" {
-		in.Spec.Topology = &corev1alpha1.TopologySpec{Type: topology}
+		in.Spec.Topology = &oecorev1.TopologySpec{Type: topology}
 	}
 
 	cl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(in, provider).Build()
@@ -192,8 +192,8 @@ func preferredAntiAffinity(podComponent string) *psv1.PodAffinity {
 
 // minimalEngine is the smallest engine an Instance can have: its storage
 // size, which is required.
-func minimalEngine() corev1alpha1.ComponentSpec {
-	return corev1alpha1.ComponentSpec{Storage: &corev1alpha1.Storage{Size: resource.MustParse("25Gi")}}
+func minimalEngine() oecorev1.ComponentSpec {
+	return oecorev1.ComponentSpec{Storage: &oecorev1.Storage{Size: resource.MustParse("25Gi")}}
 }
 
 // TestSyncMinimalInstance checks what a minimal Instance, an engine with only
@@ -203,8 +203,8 @@ func minimalEngine() corev1alpha1.ComponentSpec {
 func TestSyncMinimalInstance(t *testing.T) {
 	t.Parallel()
 
-	minimal := func() map[string]corev1alpha1.ComponentSpec {
-		return map[string]corev1alpha1.ComponentSpec{common.ComponentEngine: minimalEngine()}
+	minimal := func() map[string]oecorev1.ComponentSpec {
+		return map[string]oecorev1.ComponentSpec{common.ComponentEngine: minimalEngine()}
 	}
 	none := corev1.ResourceRequirements{}
 
@@ -261,10 +261,10 @@ func TestSyncMinimalInstance(t *testing.T) {
 
 	t.Run("the set size, class and resources are kept", func(t *testing.T) {
 		t.Parallel()
-		cluster := syncCluster(t, common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+		cluster := syncCluster(t, common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 			common.ComponentEngine: {
 				Resources: withLimits("2", "8Gi"),
-				Storage:   &corev1alpha1.Storage{Size: resource.MustParse("100Gi"), StorageClass: new("fast")},
+				Storage:   &oecorev1.Storage{Size: resource.MustParse("100Gi"), StorageClass: new("fast")},
 			},
 			common.ComponentProxy: {Resources: withLimits("200m", "256Mi")},
 		})
@@ -277,12 +277,12 @@ func TestSyncMinimalInstance(t *testing.T) {
 	t.Run("an absent component is the same as {}", func(t *testing.T) {
 		t.Parallel()
 		for _, topology := range []string{common.TopologyAsync, common.TopologyGroupReplication} {
-			every := map[string]corev1alpha1.ComponentSpec{
+			every := map[string]oecorev1.ComponentSpec{
 				common.ComponentEngine: minimalEngine(),
 				common.ComponentProxy:  {},
 			}
 			if topology == common.TopologyAsync {
-				every[common.ComponentOrchestrator] = corev1alpha1.ComponentSpec{}
+				every[common.ComponentOrchestrator] = oecorev1.ComponentSpec{}
 			}
 			assert.Equal(t, syncCluster(t, topology, every).Spec, syncCluster(t, topology, minimal()).Spec, topology)
 		}
@@ -290,7 +290,7 @@ func TestSyncMinimalInstance(t *testing.T) {
 
 	t.Run("replicas 0 opts out of the proxy and the orchestrator", func(t *testing.T) {
 		t.Parallel()
-		cluster := syncCluster(t, common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+		cluster := syncCluster(t, common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 			common.ComponentEngine:       minimalEngine(),
 			common.ComponentOrchestrator: {Replicas: new(int32(0))},
 			common.ComponentProxy:        {Replicas: new(int32(0))},
@@ -313,15 +313,15 @@ func TestSyncEmptyGroups(t *testing.T) {
 		t.Run(topology, func(t *testing.T) {
 			t.Parallel()
 
-			empty := func() corev1alpha1.ComponentSpec {
-				return corev1alpha1.ComponentSpec{
+			empty := func() oecorev1.ComponentSpec {
+				return oecorev1.ComponentSpec{
 					Resources:        &corev1.ResourceRequirements{},
-					SchedulingPolicy: &commonv1alpha1.SchedulingPolicy{},
+					SchedulingPolicy: &commonv1.SchedulingPolicy{},
 				}
 			}
 			engine := empty()
 			engine.Storage = minimalEngine().Storage
-			components := map[string]corev1alpha1.ComponentSpec{
+			components := map[string]oecorev1.ComponentSpec{
 				common.ComponentEngine: engine,
 				common.ComponentProxy:  empty(),
 			}
@@ -347,8 +347,8 @@ func TestSyncEmptyGroups(t *testing.T) {
 
 // goDefaults returns, per component, the shape defaults Sync uses on a
 // topology, written as the partial ComponentSpec a defaults: block holds.
-func goDefaults(topology string) map[string]corev1alpha1.ComponentSpec {
-	out := map[string]corev1alpha1.ComponentSpec{
+func goDefaults(topology string) map[string]oecorev1.ComponentSpec {
+	out := map[string]oecorev1.ComponentSpec{
 		common.ComponentEngine: {
 			Replicas:         new(defaultEngineReplicas),
 			SchedulingPolicy: defaultSchedulingPolicy(podComponentEngine),
@@ -360,7 +360,7 @@ func goDefaults(topology string) map[string]corev1alpha1.ComponentSpec {
 		},
 	}
 	if topology == common.TopologyAsync {
-		out[common.ComponentOrchestrator] = corev1alpha1.ComponentSpec{
+		out[common.ComponentOrchestrator] = oecorev1.ComponentSpec{
 			Replicas:         new(defaultOrchestratorReplicas),
 			SchedulingPolicy: defaultSchedulingPolicy(podComponentOrchestrator),
 		}
@@ -523,7 +523,7 @@ func TestDefaultSourcesAgree(t *testing.T) {
 				}
 				raw, err := json.Marshal(blocks[name])
 				require.NoError(t, err)
-				block := corev1alpha1.ComponentSpec{}
+				block := oecorev1.ComponentSpec{}
 				require.NoError(t, json.Unmarshal(raw, &block), name)
 
 				wantJSON, err := json.Marshal(goSpec)
@@ -590,4 +590,19 @@ func keys[V any](m map[string]V) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// TestDefaultTopologyAgrees checks that the default topology the provider
+// declares for the CLI and the UI is the one Sync falls back to.
+func TestDefaultTopologyAgrees(t *testing.T) {
+	t.Parallel()
+
+	data, err := os.ReadFile("../../definition/provider.yaml")
+	require.NoError(t, err)
+	file := struct {
+		DefaultTopology string `json:"defaultTopology"`
+	}{}
+	require.NoError(t, yaml.Unmarshal(data, &file))
+
+	assert.Equal(t, defaultTopology, file.DefaultTopology)
 }

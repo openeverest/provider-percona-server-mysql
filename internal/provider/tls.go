@@ -37,8 +37,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-percona-server-mysql/definition"
 )
@@ -87,7 +87,7 @@ func tlsParameters(c *controller.Context) (definition.TLSParameters, error) {
 
 // instanceTLSParameters returns the TLS parameters of in, with defaults
 // applied.
-func instanceTLSParameters(in *corev1alpha1.Instance) (definition.TLSParameters, error) {
+func instanceTLSParameters(in *oecorev1.Instance) (definition.TLSParameters, error) {
 	params := definition.Parameters{}
 	if raw := in.Spec.Parameters; raw != nil && len(raw.Raw) > 0 {
 		if err := json.Unmarshal(raw.Raw, &params); err != nil {
@@ -340,7 +340,7 @@ func getCertificate(c *controller.Context, name string) (*unstructured.Unstructu
 }
 
 // validateTLS checks the TLS parameters.
-func validateTLS(in *corev1alpha1.Instance) field.ErrorList {
+func validateTLS(in *oecorev1.Instance) field.ErrorList {
 	tls, err := instanceTLSParameters(in)
 	if err != nil {
 		return field.ErrorList{field.InternalError(field.NewPath("spec", "parameters"), err)}
@@ -394,8 +394,8 @@ func validateAdditionalNames(tls definition.TLSParameters, path *field.Path) fie
 // validateTLSTransition rejects a certificate source change on a provisioned
 // instance: a new CA would be trusted by neither the existing members nor
 // the clients still holding the old one.
-func validateTLSTransition(in, old *corev1alpha1.Instance) field.ErrorList {
-	if old == nil || old.Status.Phase == "" || old.Status.Phase == corev1alpha1.InstancePhasePending {
+func validateTLSTransition(in, old *oecorev1.Instance) field.ErrorList {
+	if old == nil || old.Status.Phase == "" || old.Status.Phase == oecorev1.InstancePhasePending {
 		return nil
 	}
 	before, err := instanceTLSParameters(old)

@@ -1,4 +1,4 @@
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-ps-cluster
@@ -10,24 +10,22 @@ spec:
       type: mysql
       replicas: 5
       service:
-        serviceType: LoadBalancer
+        type: LoadBalancer
         annotations:
           test-annotation: "engine-lb"
-        loadBalancerService:
-          sourceRanges:
-            - "172.16.0.0/12"
-            - "192.168.1.101"
+        loadBalancerSourceRanges:
+          - "172.16.0.0/12"
+          - "192.168.1.101"
     proxy:
       type: haproxy
       replicas: 1
       service:
-        serviceType: LoadBalancer
+        type: LoadBalancer
         annotations:
           test-annotation: "test-value"
-        loadBalancerService:
-          sourceRanges:
-            - "10.0.0.0/8"
-            - "192.168.1.100"
+        loadBalancerSourceRanges:
+          - "10.0.0.0/8"
+          - "192.168.1.100"
 status:
   phase: Provisioned
   (conditions[?type == 'Ready'].status | [0]): "True"

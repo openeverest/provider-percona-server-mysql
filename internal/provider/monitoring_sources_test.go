@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/v2/api/monitoring/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	monitoringv1 "github.com/openeverest/openeverest/api/v2/monitoring/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,15 +32,15 @@ const (
 	monTestPMMImage    = "percona/pmm-client:3.8.0"
 )
 
-var monTestProviderSpec = corev1alpha1.ProviderSpec{
-	ComponentTypes: map[string]corev1alpha1.ComponentType{
+var monTestProviderSpec = oecorev1.ProviderSpec{
+	ComponentTypes: map[string]oecorev1.ComponentType{
 		common.ComponentTypeMySQLDExporter: {
 			DefaultVersion: "0.20.0",
-			Versions:       []corev1alpha1.ComponentVersion{{Version: "0.20.0", Image: "prom/mysqld-exporter:v0.20.0"}},
+			Versions:       []oecorev1.ComponentVersion{{Version: "0.20.0", Image: "prom/mysqld-exporter:v0.20.0"}},
 		},
 	},
-	Monitoring: &corev1alpha1.ProviderMonitoring{
-		Integrations: map[string]corev1alpha1.MonitoringIntegration{pmmIntegration: {
+	Monitoring: &oecorev1.ProviderMonitoring{
+		Integrations: map[string]oecorev1.MonitoringIntegration{pmmIntegration: {
 			AgentVersions: ">=3.0.0 <4.0.0",
 			AuthModes:     []string{"ServiceAccountToken"},
 		}},
@@ -50,19 +50,19 @@ var monTestProviderSpec = corev1alpha1.ProviderSpec{
 // monitoringContext returns the context of an Instance listing entries in
 // spec.monitoring; objs are what the cluster holds besides the Instance and
 // its Provider.
-func monitoringContext(t *testing.T, entries []corev1alpha1.InstanceMonitoringDestination, objs ...client.Object) *controller.Context {
+func monitoringContext(t *testing.T, entries []oecorev1.InstanceMonitoringDestination, objs ...client.Object) *controller.Context {
 	t.Helper()
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
-	require.NoError(t, corev1alpha1.AddToScheme(scheme))
-	require.NoError(t, monitoringv1alpha1.AddToScheme(scheme))
+	require.NoError(t, oecorev1.AddToScheme(scheme))
+	require.NoError(t, monitoringv1.AddToScheme(scheme))
 	require.NoError(t, psv1.AddToScheme(scheme))
 
-	in := &corev1alpha1.Instance{
+	in := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: monTestInstance, Namespace: monTestNamespace, UID: "instance-uid"},
-		Spec: corev1alpha1.InstanceSpec{
-			Components: map[string]corev1alpha1.ComponentSpec{
+		Spec: oecorev1.InstanceSpec{
+			Components: map[string]oecorev1.ComponentSpec{
 				common.ComponentEngine: {Resources: &corev1.ResourceRequirements{
 					Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("1Gi")},
 				}},
@@ -70,9 +70,9 @@ func monitoringContext(t *testing.T, entries []corev1alpha1.InstanceMonitoringDe
 		},
 	}
 	if entries != nil {
-		in.Spec.Monitoring = &corev1alpha1.InstanceMonitoringSpec{Destinations: entries}
+		in.Spec.Monitoring = &oecorev1.InstanceMonitoringSpec{Destinations: entries}
 	}
-	provider := &corev1alpha1.Provider{
+	provider := &oecorev1.Provider{
 		ObjectMeta: metav1.ObjectMeta{Name: common.ProviderName},
 		Spec:       monTestProviderSpec,
 	}
@@ -80,10 +80,10 @@ func monitoringContext(t *testing.T, entries []corev1alpha1.InstanceMonitoringDe
 	return controller.NewContext(context.Background(), cl, in, provider.Name)
 }
 
-func monEntry(name, destination string) corev1alpha1.InstanceMonitoringDestination {
-	return corev1alpha1.InstanceMonitoringDestination{
+func monEntry(name, destination string) oecorev1.InstanceMonitoringDestination {
+	return oecorev1.InstanceMonitoringDestination{
 		Name:           name,
-		DestinationRef: commonv1alpha1.MonitoringDestinationRef{Name: destination},
+		DestinationRef: commonv1.MonitoringDestinationRef{Name: destination},
 	}
 }
 
@@ -93,28 +93,28 @@ func monBindingName(entry string) string {
 
 // monBinding is the binding core materialises for an entry, Accepted for its
 // generation when accepted is set.
-func monBinding(entry, destination, class string, mode corev1alpha1.MonitoringExecutionMode, accepted bool, parameters string) *monitoringv1alpha1.MonitoringBinding {
-	b := &monitoringv1alpha1.MonitoringBinding{
+func monBinding(entry, destination, class string, mode oecorev1.MonitoringExecutionMode, accepted bool, parameters string) *monitoringv1.MonitoringBinding {
+	b := &monitoringv1.MonitoringBinding{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:       monBindingName(entry),
 			Namespace:  monTestNamespace,
 			Generation: 1,
 			Labels: map[string]string{
-				monitoringv1alpha1.BindingInstanceLabel: monTestInstance,
-				monitoringv1alpha1.BindingEntryLabel:    entry,
+				monitoringv1.BindingInstanceLabel: monTestInstance,
+				monitoringv1.BindingEntryLabel:    entry,
 			},
 			OwnerReferences: []metav1.OwnerReference{{
-				APIVersion: corev1alpha1.GroupVersion.String(),
+				APIVersion: oecorev1.GroupVersion.String(),
 				Kind:       "Instance",
 				Name:       monTestInstance,
 				UID:        "instance-uid",
 				Controller: new(true),
 			}},
 		},
-		Spec: monitoringv1alpha1.MonitoringBindingSpec{
-			InstanceRef:    commonv1alpha1.ObjectRef{Name: monTestInstance},
-			DestinationRef: commonv1alpha1.MonitoringDestinationRef{Name: destination},
-			ClassRef:       &commonv1alpha1.ObjectRef{Name: class},
+		Spec: monitoringv1.MonitoringBindingSpec{
+			InstanceRef:    commonv1.ObjectRef{Name: monTestInstance},
+			DestinationRef: commonv1.MonitoringDestinationRef{Name: destination},
+			ClassRef:       &commonv1.ObjectRef{Name: class},
 			ExecutionMode:  mode,
 		},
 	}
@@ -123,57 +123,57 @@ func monBinding(entry, destination, class string, mode corev1alpha1.MonitoringEx
 	}
 	if accepted {
 		b.Status.Conditions = []metav1.Condition{{
-			Type:               monitoringv1alpha1.MonitoringBindingConditionAccepted,
+			Type:               monitoringv1.MonitoringBindingConditionAccepted,
 			Status:             metav1.ConditionTrue,
-			Reason:             monitoringv1alpha1.ReasonAccepted,
+			Reason:             monitoringv1.ReasonAccepted,
 			ObservedGeneration: 1,
 		}}
 	}
 	return b
 }
 
-func monPMMBinding(accepted bool, parameters string) *monitoringv1alpha1.MonitoringBinding {
-	return monBinding("pmm", "pmm-prod", "pmm", corev1alpha1.MonitoringExecutionModeProviderManaged, accepted, parameters)
+func monPMMBinding(accepted bool, parameters string) *monitoringv1.MonitoringBinding {
+	return monBinding("pmm", "pmm-prod", "pmm", oecorev1.MonitoringExecutionModeProviderManaged, accepted, parameters)
 }
 
-func monPrometheusBinding() *monitoringv1alpha1.MonitoringBinding {
-	return monBinding("prometheus", "prometheus", "prometheus", corev1alpha1.MonitoringExecutionModeExtensionManaged, true, "")
+func monPrometheusBinding() *monitoringv1.MonitoringBinding {
+	return monBinding("prometheus", "prometheus", "prometheus", oecorev1.MonitoringExecutionModeExtensionManaged, true, "")
 }
 
-func monPMMClass() *monitoringv1alpha1.MonitoringClass {
-	return &monitoringv1alpha1.MonitoringClass{
+func monPMMClass() *monitoringv1.MonitoringClass {
+	return &monitoringv1.MonitoringClass{
 		ObjectMeta: metav1.ObjectMeta{Name: "pmm"},
-		Spec: monitoringv1alpha1.MonitoringClassSpec{
-			ProviderManaged: &monitoringv1alpha1.ProviderManagedFulfilment{
+		Spec: monitoringv1.MonitoringClassSpec{
+			ProviderManaged: &monitoringv1.ProviderManagedFulfilment{
 				Integration:  pmmIntegration,
 				AgentImage:   monTestPMMImage,
 				AgentVersion: "3.8.0",
 			},
-			AuthModes: []commonv1alpha1.AuthMode{{
+			AuthModes: []commonv1.AuthMode{{
 				Name:        "ServiceAccountToken",
-				Credentials: &commonv1alpha1.CredentialKeys{Required: []string{pmmTokenKey}},
+				Credentials: &commonv1.CredentialKeys{Required: []string{pmmTokenKey}},
 			}},
 		},
 	}
 }
 
-func monPrometheusClass() *monitoringv1alpha1.MonitoringClass {
-	return &monitoringv1alpha1.MonitoringClass{
+func monPrometheusClass() *monitoringv1.MonitoringClass {
+	return &monitoringv1.MonitoringClass{
 		ObjectMeta: metav1.ObjectMeta{Name: "prometheus"},
-		Spec: monitoringv1alpha1.MonitoringClassSpec{
-			ExtensionManaged: &monitoringv1alpha1.ExtensionManagedFulfilment{
-				Requires: monitoringv1alpha1.SourceRequirements{Metrics: true},
+		Spec: monitoringv1.MonitoringClassSpec{
+			ExtensionManaged: &monitoringv1.ExtensionManagedFulfilment{
+				Requires: monitoringv1.SourceRequirements{Metrics: &monitoringv1.MetricsRequirement{}},
 			},
-			AuthModes: []commonv1alpha1.AuthMode{{Name: commonv1alpha1.AuthModeAnonymous}},
+			AuthModes: []commonv1.AuthMode{{Name: commonv1.AuthModeAnonymous}},
 		},
 	}
 }
 
-func monDestination(name, class, url string, authentication commonv1alpha1.Authentication) *monitoringv1alpha1.MonitoringDestination {
-	dst := &monitoringv1alpha1.MonitoringDestination{
+func monDestination(name, class, url string, authentication commonv1.Authentication) *monitoringv1.MonitoringDestination {
+	dst := &monitoringv1.MonitoringDestination{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: monTestNamespace},
-		Spec: monitoringv1alpha1.MonitoringDestinationSpec{
-			ClassRef:       commonv1alpha1.ObjectRef{Name: class},
+		Spec: monitoringv1.MonitoringDestinationSpec{
+			ClassRef:       commonv1.ObjectRef{Name: class},
 			Authentication: authentication,
 		},
 	}
@@ -183,18 +183,18 @@ func monDestination(name, class, url string, authentication commonv1alpha1.Authe
 	return dst
 }
 
-func monPrometheusDestination() *monitoringv1alpha1.MonitoringDestination {
-	return monDestination("prometheus", "prometheus", "", commonv1alpha1.Authentication{Mode: commonv1alpha1.AuthModeAnonymous})
+func monPrometheusDestination() *monitoringv1.MonitoringDestination {
+	return monDestination("prometheus", "prometheus", "", commonv1.Authentication{Mode: commonv1.AuthModeAnonymous})
 }
 
-func monPMMAuthentication() commonv1alpha1.Authentication {
-	return commonv1alpha1.Authentication{
+func monPMMAuthentication() commonv1.Authentication {
+	return commonv1.Authentication{
 		Mode:                 "ServiceAccountToken",
-		CredentialsSecretRef: &commonv1alpha1.SecretRef{Name: "pmm-prod-credentials"},
+		CredentialsSecretRef: &commonv1.SecretRef{Name: "pmm-prod-credentials"},
 	}
 }
 
-func monPMMDestination() *monitoringv1alpha1.MonitoringDestination {
+func monPMMDestination() *monitoringv1.MonitoringDestination {
 	return monDestination("pmm-prod", "pmm", "https://pmm.example.com:8443", monPMMAuthentication())
 }
 
@@ -251,7 +251,7 @@ func monDesiredCluster() *psv1.PerconaServerMySQL {
 func TestMonitoringSources(t *testing.T) {
 	t.Parallel()
 
-	engine := corev1alpha1.MetricsEndpoint{
+	engine := oecorev1.MetricsEndpoint{
 		Component: common.ComponentEngine,
 		Kind:      "mysql",
 		PodSelector: map[string]string{
@@ -262,7 +262,7 @@ func TestMonitoringSources(t *testing.T) {
 		Path:   "/metrics",
 		Scheme: "http",
 	}
-	haproxy := corev1alpha1.MetricsEndpoint{
+	haproxy := oecorev1.MetricsEndpoint{
 		Component: common.ComponentProxy,
 		Kind:      "haproxy",
 		PodSelector: map[string]string{
@@ -277,17 +277,17 @@ func TestMonitoringSources(t *testing.T) {
 	tests := []struct {
 		name string
 		objs []client.Object
-		want []corev1alpha1.MetricsEndpoint
+		want []oecorev1.MetricsEndpoint
 	}{
 		{
 			name: "HAProxy and the exporter sidecar",
 			objs: []client.Object{monLiveCluster(true, true, true, false)},
-			want: []corev1alpha1.MetricsEndpoint{engine, haproxy},
+			want: []oecorev1.MetricsEndpoint{engine, haproxy},
 		},
 		{
 			name: "no engine endpoint without the sidecar",
 			objs: []client.Object{monLiveCluster(true, true, false, true)},
-			want: []corev1alpha1.MetricsEndpoint{haproxy},
+			want: []oecorev1.MetricsEndpoint{haproxy},
 		},
 		{
 			name: "nothing before a pod is ready",
@@ -314,7 +314,7 @@ func TestMonitoringIntegrations(t *testing.T) {
 
 	raw, err := os.ReadFile(filepath.Join("..", "..", "definition", "monitoring.yaml"))
 	require.NoError(t, err)
-	definition := corev1alpha1.ProviderMonitoring{}
+	definition := oecorev1.ProviderMonitoring{}
 	require.NoError(t, yaml.Unmarshal(raw, &definition))
 
 	keys := make([]string, 0, len(definition.Integrations))
@@ -327,12 +327,12 @@ func TestMonitoringIntegrations(t *testing.T) {
 func TestMetricsExporterFollowsRequiredSources(t *testing.T) {
 	t.Parallel()
 
-	prometheusEntry := []corev1alpha1.InstanceMonitoringDestination{monEntry("prometheus", "prometheus")}
-	pmmEntry := []corev1alpha1.InstanceMonitoringDestination{monEntry("pmm", "pmm-prod")}
+	prometheusEntry := []oecorev1.InstanceMonitoringDestination{monEntry("prometheus", "prometheus")}
+	pmmEntry := []oecorev1.InstanceMonitoringDestination{monEntry("pmm", "pmm-prod")}
 
 	tests := []struct {
 		name    string
-		entries []corev1alpha1.InstanceMonitoringDestination
+		entries []oecorev1.InstanceMonitoringDestination
 		objs    []client.Object
 		want    bool
 	}{
@@ -384,7 +384,7 @@ func TestMetricsExporterFollowsRequiredSources(t *testing.T) {
 func TestMetricsExporterSidecar(t *testing.T) {
 	t.Parallel()
 
-	c := monitoringContext(t, []corev1alpha1.InstanceMonitoringDestination{monEntry("prometheus", "prometheus")},
+	c := monitoringContext(t, []oecorev1.InstanceMonitoringDestination{monEntry("prometheus", "prometheus")},
 		monPrometheusBinding(), monPrometheusDestination(), monPrometheusClass())
 	cluster := monDesiredCluster()
 
@@ -416,7 +416,7 @@ func monLiveClusterWithExporterImage(image string) *psv1.PerconaServerMySQL {
 func TestMetricsExporterImageGatedOnAdoption(t *testing.T) {
 	t.Parallel()
 
-	entries := []corev1alpha1.InstanceMonitoringDestination{monEntry("prometheus", "prometheus")}
+	entries := []oecorev1.InstanceMonitoringDestination{monEntry("prometheus", "prometheus")}
 	objs := []client.Object{monPrometheusBinding(), monPrometheusDestination(), monPrometheusClass(),
 		monLiveClusterWithExporterImage("prom/mysqld-exporter:v0.19.0")}
 
@@ -437,12 +437,12 @@ func TestMetricsExporterImageGatedOnAdoption(t *testing.T) {
 func TestMetricsExporterImageApprovedUpdatesAfterAdoption(t *testing.T) {
 	t.Parallel()
 
-	entries := []corev1alpha1.InstanceMonitoringDestination{monEntry("prometheus", "prometheus")}
+	entries := []oecorev1.InstanceMonitoringDestination{monEntry("prometheus", "prometheus")}
 	objs := []client.Object{monPrometheusBinding(), monPrometheusDestination(), monPrometheusClass(),
 		monLiveClusterWithExporterImage("prom/mysqld-exporter:v0.19.0")}
 
 	c := monitoringContext(t, entries, objs...)
-	c.Instance().Spec.Maintenance = &corev1alpha1.MaintenanceSpec{
+	c.Instance().Spec.Maintenance = &oecorev1.MaintenanceSpec{
 		Approved: "mysqld_exporter-image-prom/mysqld-exporter:v0.20.0",
 	}
 	cluster := monDesiredCluster()
@@ -457,7 +457,7 @@ func TestMetricsExporterImageApprovedUpdatesAfterAdoption(t *testing.T) {
 func TestPMMFollowsRequiredSources(t *testing.T) {
 	t.Parallel()
 
-	pmmEntry := []corev1alpha1.InstanceMonitoringDestination{monEntry("pmm", "pmm-prod")}
+	pmmEntry := []oecorev1.InstanceMonitoringDestination{monEntry("pmm", "pmm-prod")}
 	// livePMM documents the live spec.pmm value; each test case builds its
 	// own cluster object (monLiveCluster), since the fake client mutates
 	// whatever object it is given (e.g. ResourceVersion) and parallel
@@ -466,7 +466,7 @@ func TestPMMFollowsRequiredSources(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		entries   []corev1alpha1.InstanceMonitoringDestination
+		entries   []oecorev1.InstanceMonitoringDestination
 		objs      []client.Object
 		wantHost  string
 		wantLive  bool
@@ -543,7 +543,7 @@ func TestPMMFollowsRequiredSources(t *testing.T) {
 func TestPMMRender(t *testing.T) {
 	t.Parallel()
 
-	c := monitoringContext(t, []corev1alpha1.InstanceMonitoringDestination{monEntry("pmm", "pmm-prod")},
+	c := monitoringContext(t, []oecorev1.InstanceMonitoringDestination{monEntry("pmm", "pmm-prod")},
 		monPMMBinding(true, `{"resources":{"requests":{"cpu":"500m"},"limits":{"memory":"512Mi"}}}`),
 		monPMMDestination(), monPMMClass(), monPMMCredentials(),
 		monSecret(monTestUsersSecret, map[string]string{"root": "pw"}),
@@ -575,7 +575,7 @@ func TestPMMRenderFailed(t *testing.T) {
 
 	tests := []struct {
 		name        string
-		destination *monitoringv1alpha1.MonitoringDestination
+		destination *monitoringv1.MonitoringDestination
 		credentials *corev1.Secret
 		wantMessage string
 	}{
@@ -602,14 +602,14 @@ func TestPMMRenderFailed(t *testing.T) {
 			if tt.credentials != nil {
 				objs = append(objs, tt.credentials)
 			}
-			c := monitoringContext(t, []corev1alpha1.InstanceMonitoringDestination{monEntry("pmm", "pmm-prod")}, objs...)
+			c := monitoringContext(t, []oecorev1.InstanceMonitoringDestination{monEntry("pmm", "pmm-prod")}, objs...)
 			cluster := monDesiredCluster()
 
 			require.NoError(t, applyMonitoring(c, cluster, &monTestProviderSpec), "a bad binding never fails Sync")
 
 			reason, message, staged := c.MonitoringBindingResult(monBindingName("pmm"))
 			require.True(t, staged)
-			assert.Equal(t, monitoringv1alpha1.ReasonRenderFailed, reason)
+			assert.Equal(t, monitoringv1.ReasonRenderFailed, reason)
 			assert.Contains(t, message, tt.wantMessage)
 			require.NotNil(t, cluster.Spec.PMM)
 			assert.Equal(t, "live-pmm.example.com", cluster.Spec.PMM.ServerHost, "the live spec.pmm is kept")
@@ -620,7 +620,7 @@ func TestPMMRenderFailed(t *testing.T) {
 func TestPMMAPIErrorsFailSync(t *testing.T) {
 	t.Parallel()
 
-	c := monitoringContext(t, []corev1alpha1.InstanceMonitoringDestination{monEntry("pmm", "pmm-prod")},
+	c := monitoringContext(t, []oecorev1.InstanceMonitoringDestination{monEntry("pmm", "pmm-prod")},
 		monPMMBinding(true, ""), monDestination("pmm-prod", "pmm", "", monPMMAuthentication()), monPMMClass(), monPMMCredentials(),
 		monSecret(monTestUsersSecret, nil),
 		monLiveCluster(true, true, false, true),

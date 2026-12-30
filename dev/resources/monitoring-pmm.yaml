@@ -2,7 +2,7 @@
 # monitoring-pmm class controller deployed yet, so this MonitoringClass's
 # Accepted condition is patched by hand (see dev/README.md) instead of being
 # claimed by a real controller.
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringClass
 metadata:
   name: pmm
@@ -54,7 +54,7 @@ spec:
                   - type: string
                 x-kubernetes-int-or-string: true
 ---
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringDestination
 metadata:
   name: pmm-dev

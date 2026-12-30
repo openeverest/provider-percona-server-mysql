@@ -79,7 +79,7 @@ provider itself is covered under [Installation](#installation).
 | Vertical scaling (CPU / memory) | ✅ | Requests and limits on the engine and proxy |
 | Version upgrades | ❌ | Version is selected at create time |
 | Custom configuration | ✅ | `spec.components.engine.parameters.configuration` — see [Custom MySQL configuration](#custom-mysql-configuration) |
-| Exposure | ✅ | `spec.components.<name>.service.serviceType`: `ClusterIP` (default), `LoadBalancer` or `NodePort`, for `engine` and `proxy` independently — both are exposed in the UI. `proxy.service` controls how clients reach HAProxy/Router and is how most clients should connect; `engine.service` exposes the MySQL primary and per-pod Services directly, bypassing the proxy, for clients that need a direct connection. `service.annotations` and, for `LoadBalancer`, `service.loadBalancerService.sourceRanges` are also supported on both, and are exposed in the UI as well, under **Proxy** and **Advanced Configuration** respectively |
+| Exposure | ✅ | `spec.components.<name>.service.type`: `ClusterIP` (default), `LoadBalancer` or `NodePort`, for `engine` and `proxy` independently — both are exposed in the UI. `proxy.service` controls how clients reach HAProxy/Router and is how most clients should connect; `engine.service` exposes the MySQL primary and per-pod Services directly, bypassing the proxy, for clients that need a direct connection. `service.annotations` and, for `LoadBalancer`, `service.loadBalancerSourceRanges` are also supported on both, and are exposed in the UI as well, under **Proxy** and **Advanced Configuration** respectively |
 | Monitoring | ✅ | PMM, via the optional `monitoring` component |
 | TLS | ✅ | Always on (the operator's default); `preferTLS` or `requireTLS`; bring your own certificate secret or CA (cert-manager issuer), extra DNS names — see [TLS](#tls) |
 
@@ -104,7 +104,7 @@ The provider chart is published as an OCI artifact:
 helm install provider-percona-server-mysql \
   oci://ghcr.io/openeverest/charts/provider-percona-server-mysql \
   --version <chart-version> \
-  --namespace everest-system
+  --namespace openeverest-system
 ```
 
 The operator is bundled as a chart dependency (`ps-operator`, configured with
@@ -142,7 +142,7 @@ Upgrade and uninstall:
 
 ```bash
 helm upgrade provider-percona-server-mysql oci://ghcr.io/openeverest/charts/provider-percona-server-mysql
-helm uninstall provider-percona-server-mysql --namespace everest-system
+helm uninstall provider-percona-server-mysql --namespace openeverest-system
 ```
 
 Uninstalling the chart does **not** delete running `Instance` resources or their data.
@@ -159,7 +159,7 @@ Create an instance. This is the smallest one: the engine's storage size is the o
 you must set, and everything else left out gets the provider's default:
 
 ```yaml
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: my-instance
@@ -346,7 +346,7 @@ spec:
   ca:
     secretName: company-ca
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: mydb
@@ -440,7 +440,7 @@ and fail when the tagged commit is stamped with another release or the chart is 
 ## Troubleshooting
 
 ```bash
-kubectl logs -n everest-system deploy/provider-percona-server-mysql -f
+kubectl logs -n openeverest-system deploy/provider-percona-server-mysql -f
 ```
 
 | Symptom | Where to look |

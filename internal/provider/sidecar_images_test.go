@@ -17,8 +17,8 @@ package provider
 import (
 	"testing"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
@@ -66,7 +66,7 @@ func TestGatedSidecarImage(t *testing.T) {
 	t.Run("an approved token applies the desired image", func(t *testing.T) {
 		t.Parallel()
 		c := testContext(t, nil)
-		c.Instance().Spec.Maintenance = &corev1alpha1.MaintenanceSpec{Approved: "mysqld_exporter-image-new/image:v2"}
+		c.Instance().Spec.Maintenance = &oecorev1.MaintenanceSpec{Approved: "mysqld_exporter-image-new/image:v2"}
 		got := gatedSidecarImage(c, controller.MaintenanceRollingRestart, "mysqld_exporter", "old/image:v1", "new/image:v2")
 		assert.Equal(t, "new/image:v2", got)
 		assert.Empty(t, c.GetPendingMaintenance())

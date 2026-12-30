@@ -10,7 +10,7 @@ CONTAINER_TOOL ?= docker
 # CI builds the OpenEverest controller from it. Override it (e.g.
 # OPENEVEREST_REF=main) to build against another core ref.
 OPENEVEREST_REF ?= $(shell sed -n 's/.*"Hash":"\([0-9a-f]*\)".*/\1/p' \
-	"$$(go mod download -json github.com/openeverest/openeverest/v2 | sed -n 's/.*"Info": "\(.*\)",/\1/p')")
+	"$$(go mod download -json github.com/openeverest/openeverest/api/v2 | sed -n 's/.*"Info": "\(.*\)",/\1/p')")
 
 # Percona Server for MySQL operator version whose CRDs match the API types
 # vendored in go.mod (github.com/percona/percona-server-mysql-operator).
@@ -257,8 +257,8 @@ openeverest-ref: ## Print the openeverest/openeverest ref to build the OpenEvere
 
 .PHONY: install-crds
 install-crds: ## Install OpenEverest CRDs (and your operator's CRDs) into the cluster.
-	go mod download github.com/openeverest/openeverest/v2
-	kubectl apply --server-side --force-conflicts -f "$$(go list -m -f '{{.Dir}}' github.com/openeverest/openeverest/v2)/config/crd/bases"
+	go mod download github.com/openeverest/openeverest/api/v2
+	kubectl apply --server-side --force-conflicts -f "$$(go list -m -f '{{.Dir}}' github.com/openeverest/openeverest/api/v2)/crds"
 	# Percona Server for MySQL operator CRDs, pinned to the version in go.mod.
 	kubectl apply --server-side -f https://raw.githubusercontent.com/percona/percona-server-mysql-operator/v$(PS_OPERATOR_VERSION)/deploy/crd.yaml
 

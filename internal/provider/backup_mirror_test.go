@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 )
 
@@ -49,26 +49,26 @@ func TestScheduleKeep(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		retention *corev1alpha1.BackupScheduleRetention
+		retention *oecorev1.BackupScheduleRetention
 		want      int
 		wantErr   string
 	}{
 		{name: "unset retention keeps all backups"},
 		{
 			name: "count retention keeps that many backups",
-			retention: &corev1alpha1.BackupScheduleRetention{
-				Type:  corev1alpha1.BackupScheduleRetentionTypeCount,
+			retention: &oecorev1.BackupScheduleRetention{
+				Type:  oecorev1.BackupScheduleRetentionTypeCount,
 				Count: new(int32(7)),
 			},
 			want: 7,
 		},
 		{
 			name: "time retention is rejected",
-			retention: &corev1alpha1.BackupScheduleRetention{
-				Type:     corev1alpha1.BackupScheduleRetentionTypeTime,
+			retention: &oecorev1.BackupScheduleRetention{
+				Type:     oecorev1.BackupScheduleRetentionTypeTime,
 				Duration: "30d",
 			},
-			wantErr: `schedule "daily": time retention is not supported`,
+			wantErr: `schedule "daily": Time retention is not supported by Percona Server for MySQL, use Count`,
 		},
 	}
 
@@ -76,7 +76,7 @@ func TestScheduleKeep(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := scheduleKeep(corev1alpha1.InstanceBackupSchedule{
+			got, err := scheduleKeep(oecorev1.InstanceBackupSchedule{
 				Name:      "daily",
 				Enabled:   true,
 				Cron:      "0 2 * * *",

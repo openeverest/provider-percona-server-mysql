@@ -1,8 +1,8 @@
 package provider
 
 import (
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -36,7 +36,8 @@ import (
 // exposed".
 const (
 	// defaultTopology is group replication: Percona recommends it, and it
-	// needs no Orchestrator.
+	// needs no Orchestrator. definition/provider.yaml declares the same
+	// defaultTopology for the CLI and the UI (TestDefaultTopologyAgrees).
 	defaultTopology = common.TopologyGroupReplication
 
 	defaultEngineReplicas       int32 = 3
@@ -69,8 +70,8 @@ const (
 // The term selects the component's pods of the same Instance: matchLabelKeys
 // takes the instance label from the pod being scheduled, so the value is the
 // same for every Instance and can later be declared as a Provider default.
-func defaultSchedulingPolicy(podComponent string) *commonv1alpha1.SchedulingPolicy {
-	return &commonv1alpha1.SchedulingPolicy{
+func defaultSchedulingPolicy(podComponent string) *commonv1.SchedulingPolicy {
+	return &commonv1.SchedulingPolicy{
 		Affinity: &corev1.Affinity{
 			PodAntiAffinity: &corev1.PodAntiAffinity{
 				PreferredDuringSchedulingIgnoredDuringExecution: []corev1.WeightedPodAffinityTerm{{
@@ -91,7 +92,7 @@ func defaultSchedulingPolicy(podComponent string) *commonv1alpha1.SchedulingPoli
 
 // effectiveTopologyType returns the Instance's configured topology type, or
 // defaultTopology when spec.topology is omitted entirely.
-func effectiveTopologyType(inst *corev1alpha1.Instance) string {
+func effectiveTopologyType(inst *oecorev1.Instance) string {
 	if t := inst.GetTopologyType(); t != "" {
 		return t
 	}
@@ -108,7 +109,7 @@ func defaultProxyType(topology string) string {
 }
 
 // replicasOr returns the component's replicas, or def when unset.
-func replicasOr(comp corev1alpha1.ComponentSpec, def int32) int32 {
+func replicasOr(comp oecorev1.ComponentSpec, def int32) int32 {
 	if comp.Replicas != nil {
 		return *comp.Replicas
 	}
@@ -116,13 +117,13 @@ func replicasOr(comp corev1alpha1.ComponentSpec, def int32) int32 {
 }
 
 // optedOut reports whether the component is turned off with replicas: 0.
-func optedOut(comp corev1alpha1.ComponentSpec) bool {
+func optedOut(comp oecorev1.ComponentSpec) bool {
 	return comp.Replicas != nil && *comp.Replicas == 0
 }
 
 // resources returns the component's resources. Absent and {} both mean no
 // requests or limits: capacity is never defaulted.
-func resources(comp corev1alpha1.ComponentSpec) corev1.ResourceRequirements {
+func resources(comp oecorev1.ComponentSpec) corev1.ResourceRequirements {
 	if comp.Resources != nil {
 		return *comp.Resources
 	}
@@ -131,7 +132,7 @@ func resources(comp corev1alpha1.ComponentSpec) corev1.ResourceRequirements {
 
 // schedulingPolicyOr returns the component's scheduling policy, or the
 // default for its pods when the group is absent.
-func schedulingPolicyOr(comp corev1alpha1.ComponentSpec, podComponent string) *commonv1alpha1.SchedulingPolicy {
+func schedulingPolicyOr(comp oecorev1.ComponentSpec, podComponent string) *commonv1.SchedulingPolicy {
 	if comp.SchedulingPolicy != nil {
 		return comp.SchedulingPolicy
 	}

@@ -1,6 +1,6 @@
 # Async + HAProxy + one orchestrator: without the orchestrator component the
 # PS operator's CEL rules reject the CR (spec.orchestrator is omitted).
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: ps-issuer
