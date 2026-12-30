@@ -3,7 +3,7 @@ package provider
 import (
 	"testing"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
@@ -17,7 +17,7 @@ func TestValidateOrchestrator(t *testing.T) {
 
 	tests := []struct {
 		name         string
-		inst         *corev1alpha1.Instance
+		inst         *oecorev1.Instance
 		want         []string
 		wantWarnings []string
 	}{
@@ -27,45 +27,45 @@ func TestValidateOrchestrator(t *testing.T) {
 		},
 		{
 			name: "enabled on async with default size",
-			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 				common.ComponentOrchestrator: {},
 			}),
 		},
 		{
 			name: "enabled on async with odd size",
-			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 				common.ComponentOrchestrator: {Replicas: ptr32(5)},
 			}),
 		},
 		{
 			name: "even size is not rejected (unsafe flag handles it)",
-			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 				common.ComponentOrchestrator: {Replicas: ptr32(2)},
 			}),
 		},
 		{
 			name: "size 1 is not rejected (unsafe flag handles it)",
-			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 				common.ComponentOrchestrator: {Replicas: ptr32(1)},
 			}),
 		},
 		{
 			name: "size 0 opts out with a warning",
-			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 				common.ComponentOrchestrator: {Replicas: ptr32(0)},
 			}),
 			wantWarnings: []string{orchestratorOptOutWarning},
 		},
 		{
 			name: "negative size rejected",
-			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 				common.ComponentOrchestrator: {Replicas: ptr32(-1)},
 			}),
 			want: []string{"spec.components[orchestrator].replicas"},
 		},
 		{
 			name: "request above limit rejected",
-			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 				common.ComponentOrchestrator: {Resources: &corev1.ResourceRequirements{
 					Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")},
 					Requests: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("512Mi")},
@@ -75,7 +75,7 @@ func TestValidateOrchestrator(t *testing.T) {
 		},
 		{
 			name: "orchestrator on group-replication is ignored",
-			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 				common.ComponentOrchestrator: {Replicas: ptr32(2)},
 			}),
 		},
@@ -98,21 +98,21 @@ func TestValidateOrchestrator(t *testing.T) {
 func TestApplyOrchestrator(t *testing.T) {
 	t.Parallel()
 
-	spec := &corev1alpha1.ProviderSpec{
-		Components: map[string]corev1alpha1.Component{
+	spec := &oecorev1.ProviderSpec{
+		Components: map[string]oecorev1.Component{
 			common.ComponentOrchestrator: {Type: common.ComponentTypeOrchestrator},
 		},
-		ComponentTypes: map[string]corev1alpha1.ComponentType{
+		ComponentTypes: map[string]oecorev1.ComponentType{
 			common.ComponentTypeOrchestrator: {
 				DefaultVersion: "3.2.6-22",
-				Versions: []corev1alpha1.ComponentVersion{
+				Versions: []oecorev1.ComponentVersion{
 					{Version: "3.2.6-22", Image: "percona/percona-orchestrator:3.2.6-22"},
 					{Version: "3.2.6-21", Image: "percona/percona-orchestrator:3.2.6-21"},
 				},
 			},
 			common.ComponentTypeToolkit: {
 				DefaultVersion: "3.7.0",
-				Versions: []corev1alpha1.ComponentVersion{
+				Versions: []oecorev1.ComponentVersion{
 					{Version: "3.7.0", Image: "percona/percona-toolkit:3.7.0"},
 				},
 			},
@@ -137,7 +137,7 @@ func TestApplyOrchestrator(t *testing.T) {
 	t.Run("replicas 0 on async opts out and sets unsafe flag", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
-		inst := instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 			common.ComponentOrchestrator: {Replicas: ptr32(0)},
 		})
 		if err := applyOrchestrator(cr, inst, spec); err != nil {
@@ -174,7 +174,7 @@ func TestApplyOrchestrator(t *testing.T) {
 		cr := &psv1.PerconaServerMySQL{}
 		cpu := resource.MustParse("200m")
 		mem := resource.MustParse("256Mi")
-		inst := instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 			common.ComponentOrchestrator: {
 				Replicas: ptr32(5),
 				Version:  "3.2.6-21",
@@ -184,7 +184,7 @@ func TestApplyOrchestrator(t *testing.T) {
 						corev1.ResourceMemory: mem,
 					},
 				},
-				Service: &corev1alpha1.Service{ServiceType: corev1.ServiceTypeClusterIP},
+				Service: &oecorev1.Service{Type: corev1.ServiceTypeClusterIP},
 			},
 		})
 		if err := applyOrchestrator(cr, inst, spec); err != nil {
@@ -217,7 +217,7 @@ func TestApplyOrchestrator(t *testing.T) {
 	t.Run("explicit image override wins", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
-		inst := instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 			common.ComponentOrchestrator: {Image: "example/orchestrator:dev"},
 		})
 		if err := applyOrchestrator(cr, inst, spec); err != nil {
@@ -234,7 +234,7 @@ func TestApplyOrchestrator(t *testing.T) {
 	t.Run("group-replication ignores orchestrator component", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
-		inst := instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 			common.ComponentOrchestrator: {
 				Replicas: ptr32(3),
 				Image:    "example/orchestrator:dev",
@@ -260,16 +260,16 @@ func TestApplyOrchestrator(t *testing.T) {
 	t.Run("missing toolkit catalog entry errors", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
-		specWithoutToolkit := &corev1alpha1.ProviderSpec{
+		specWithoutToolkit := &oecorev1.ProviderSpec{
 			Components: spec.Components,
-			ComponentTypes: map[string]corev1alpha1.ComponentType{
+			ComponentTypes: map[string]oecorev1.ComponentType{
 				common.ComponentTypeOrchestrator: spec.ComponentTypes[common.ComponentTypeOrchestrator],
 			},
 		}
 		// Orchestrator enabled so toolkit resolution is actually exercised:
 		// replicas: 0 sets unsafeFlags.orchestrator, which skips toolkit
 		// entirely.
-		inst := instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 			common.ComponentOrchestrator: {},
 		})
 		if err := applyOrchestrator(cr, inst, specWithoutToolkit); err == nil {
@@ -279,10 +279,10 @@ func TestApplyOrchestrator(t *testing.T) {
 
 }
 
-func instanceWithTopology(topology string, components map[string]corev1alpha1.ComponentSpec) *corev1alpha1.Instance {
-	inst := &corev1alpha1.Instance{}
+func instanceWithTopology(topology string, components map[string]oecorev1.ComponentSpec) *oecorev1.Instance {
+	inst := &oecorev1.Instance{}
 	if topology != "" {
-		inst.Spec.Topology = &corev1alpha1.TopologySpec{Type: topology}
+		inst.Spec.Topology = &oecorev1.TopologySpec{Type: topology}
 	}
 	inst.Spec.Components = components
 	return inst

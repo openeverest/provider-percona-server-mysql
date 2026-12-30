@@ -1,6 +1,6 @@
 # The webhook rejected the change: the Instance and the operator CR keep the
 # original certificate secret.
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-ps-tls

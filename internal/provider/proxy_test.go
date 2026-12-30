@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
@@ -29,7 +29,7 @@ func TestValidateProxy(t *testing.T) {
 
 	tests := []struct {
 		name         string
-		inst         *corev1alpha1.Instance
+		inst         *oecorev1.Instance
 		want         []string
 		wantWarnings []string
 	}{
@@ -39,58 +39,58 @@ func TestValidateProxy(t *testing.T) {
 		},
 		{
 			name: "haproxy on async",
-			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {Type: common.ProxyTypeHAProxy, Replicas: ptr32(2)},
 			}),
 		},
 		{
 			name: "empty type on async defaults to haproxy",
-			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {},
 			}),
 		},
 		{
 			name: "router on async rejected",
-			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {Type: common.ProxyTypeRouter},
 			}),
 			want: []string{"spec.components[proxy].type"},
 		},
 		{
 			name: "router on group-replication",
-			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {Type: common.ProxyTypeRouter, Replicas: ptr32(2)},
 			}),
 		},
 		{
 			name: "haproxy on group-replication",
-			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {Type: common.ProxyTypeHAProxy},
 			}),
 		},
 		{
 			name: "router size 1 on group-replication is not rejected (unsafe flag handles it)",
-			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {Type: common.ProxyTypeRouter, Replicas: ptr32(1)},
 			}),
 		},
 		{
 			name: "proxy size 0 opts out with a warning",
-			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {Type: common.ProxyTypeRouter, Replicas: ptr32(0)},
 			}),
 			wantWarnings: []string{proxyOptOutWarning},
 		},
 		{
 			name: "negative proxy size rejected",
-			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {Replicas: ptr32(-1)},
 			}),
 			want: []string{"spec.components[proxy].replicas"},
 		},
 		{
 			name: "Router below Percona's sample memory is allowed",
-			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {Type: common.ProxyTypeRouter, Resources: &corev1.ResourceRequirements{
 					Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("128Mi")},
 				}},
@@ -98,7 +98,7 @@ func TestValidateProxy(t *testing.T) {
 		},
 		{
 			name: "proxy without a memory limit is allowed",
-			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {Resources: &corev1.ResourceRequirements{
 					Limits: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")},
 				}},
@@ -106,7 +106,7 @@ func TestValidateProxy(t *testing.T) {
 		},
 		{
 			name: "proxy request above limit rejected",
-			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {Resources: &corev1.ResourceRequirements{
 					Limits:   corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("200m")},
 					Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")},
@@ -116,7 +116,7 @@ func TestValidateProxy(t *testing.T) {
 		},
 		{
 			name: "unknown type rejected",
-			inst: instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+			inst: instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 				common.ComponentProxy: {Type: "proxysql"},
 			}),
 			want: []string{"spec.components[proxy].type"},
@@ -140,20 +140,20 @@ func TestValidateProxy(t *testing.T) {
 func TestApplyProxy(t *testing.T) {
 	t.Parallel()
 
-	spec := &corev1alpha1.ProviderSpec{
-		Components: map[string]corev1alpha1.Component{
+	spec := &oecorev1.ProviderSpec{
+		Components: map[string]oecorev1.Component{
 			common.ComponentProxy: {Type: common.ProxyTypeHAProxy},
 		},
-		ComponentTypes: map[string]corev1alpha1.ComponentType{
+		ComponentTypes: map[string]oecorev1.ComponentType{
 			common.ProxyTypeHAProxy: {
 				DefaultVersion: "2.8.18-1",
-				Versions: []corev1alpha1.ComponentVersion{
+				Versions: []oecorev1.ComponentVersion{
 					{Version: "2.8.18-1", Image: "percona/haproxy:2.8.18-1"},
 				},
 			},
 			common.ProxyTypeRouter: {
 				DefaultVersion: "8.4.10",
-				Versions: []corev1alpha1.ComponentVersion{
+				Versions: []oecorev1.ComponentVersion{
 					{Version: "8.4.10", Image: "percona/percona-mysql-router:8.4.10"},
 				},
 			},
@@ -191,7 +191,7 @@ func TestApplyProxy(t *testing.T) {
 	t.Run("replicas 0 opts out and sets unsafe flag", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
-		inst := instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 			common.ComponentProxy: {Replicas: ptr32(0)},
 		})
 		if err := applyProxy(cr, inst, spec); err != nil {
@@ -208,11 +208,11 @@ func TestApplyProxy(t *testing.T) {
 	t.Run("haproxy on async", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
-		inst := instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 			common.ComponentProxy: {
 				Type:     common.ProxyTypeHAProxy,
 				Replicas: ptr32(3),
-				Service:  &corev1alpha1.Service{ServiceType: corev1.ServiceTypeLoadBalancer},
+				Service:  &oecorev1.Service{Type: corev1.ServiceTypeLoadBalancer},
 			},
 		})
 		if err := applyProxy(cr, inst, spec); err != nil {
@@ -241,7 +241,7 @@ func TestApplyProxy(t *testing.T) {
 	t.Run("router on group-replication", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
-		inst := instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 			common.ComponentProxy: {Type: common.ProxyTypeRouter},
 		})
 		if err := applyProxy(cr, inst, spec); err != nil {
@@ -264,7 +264,7 @@ func TestApplyProxy(t *testing.T) {
 	t.Run("empty type on group-replication defaults to router", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
-		inst := instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 			common.ComponentProxy: {},
 		})
 		if err := applyProxy(cr, inst, spec); err != nil {
@@ -278,7 +278,7 @@ func TestApplyProxy(t *testing.T) {
 	t.Run("haproxy configuration is passed through verbatim", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
-		inst := instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 			common.ComponentProxy: {
 				Type:       common.ProxyTypeHAProxy,
 				Parameters: proxyWithConfiguration(t, "timeout client 30s\n"),
@@ -295,7 +295,7 @@ func TestApplyProxy(t *testing.T) {
 	t.Run("router configuration is passed through verbatim", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
-		inst := instanceWithTopology(common.TopologyGroupReplication, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyGroupReplication, map[string]oecorev1.ComponentSpec{
 			common.ComponentProxy: {
 				Type:       common.ProxyTypeRouter,
 				Parameters: proxyWithConfiguration(t, "[DEFAULT]\nmax_total_connections=512\n"),
@@ -312,7 +312,7 @@ func TestApplyProxy(t *testing.T) {
 	t.Run("no parameters leaves configuration empty", func(t *testing.T) {
 		t.Parallel()
 		cr := &psv1.PerconaServerMySQL{}
-		inst := instanceWithTopology(common.TopologyAsync, map[string]corev1alpha1.ComponentSpec{
+		inst := instanceWithTopology(common.TopologyAsync, map[string]oecorev1.ComponentSpec{
 			common.ComponentProxy: {Type: common.ProxyTypeHAProxy},
 		})
 		if err := applyProxy(cr, inst, spec); err != nil {

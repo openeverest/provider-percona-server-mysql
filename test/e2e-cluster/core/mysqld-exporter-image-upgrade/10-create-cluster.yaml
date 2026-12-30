@@ -3,7 +3,7 @@
 # spec.monitoring.sources.metrics.policy: Always runs the mysqld_exporter
 # sidecar without needing a MonitoringBinding/MonitoringClass/
 # MonitoringDestination (core is not deployed in this suite).
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: ps-expimg

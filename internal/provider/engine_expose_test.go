@@ -3,7 +3,7 @@ package provider
 import (
 	"testing"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	"github.com/stretchr/testify/assert"
 	corev1 "k8s.io/api/core/v1"
@@ -14,7 +14,7 @@ func TestApplyEngineExpose(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		service *corev1alpha1.Service
+		service *oecorev1.Service
 		want    psv1.ServiceExposeTogglable
 	}{
 		{
@@ -23,7 +23,7 @@ func TestApplyEngineExpose(t *testing.T) {
 		},
 		{
 			name:    "ClusterIP enables both with the default type",
-			service: &corev1alpha1.Service{ServiceType: corev1.ServiceTypeClusterIP},
+			service: &oecorev1.Service{Type: corev1.ServiceTypeClusterIP},
 			want: psv1.ServiceExposeTogglable{
 				Enabled:       true,
 				ServiceExpose: psv1.ServiceExpose{Type: corev1.ServiceTypeClusterIP},
@@ -31,12 +31,10 @@ func TestApplyEngineExpose(t *testing.T) {
 		},
 		{
 			name: "LoadBalancer with annotations and source ranges",
-			service: &corev1alpha1.Service{
-				ServiceType: corev1.ServiceTypeLoadBalancer,
-				Annotations: map[string]string{"a": "b"},
-				LoadBalancerService: &corev1alpha1.LoadBalancerService{
-					SourceRanges: corev1alpha1.SourceRanges{"10.0.0.0/8"},
-				},
+			service: &oecorev1.Service{
+				Type:                     corev1.ServiceTypeLoadBalancer,
+				Annotations:              map[string]string{"a": "b"},
+				LoadBalancerSourceRanges: oecorev1.SourceRanges{"10.0.0.0/8"},
 			},
 			want: psv1.ServiceExposeTogglable{
 				Enabled: true,
@@ -54,7 +52,7 @@ func TestApplyEngineExpose(t *testing.T) {
 			t.Parallel()
 
 			cluster := &psv1.PerconaServerMySQL{}
-			applyEngineExpose(cluster, corev1alpha1.ComponentSpec{Service: tt.service})
+			applyEngineExpose(cluster, oecorev1.ComponentSpec{Service: tt.service})
 
 			assert.Equal(t, tt.want, cluster.Spec.MySQL.ExposePrimary)
 			assert.Equal(t, tt.want, cluster.Spec.MySQL.Expose)
@@ -75,12 +73,10 @@ func TestServiceExposeSourceRanges(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			expose := serviceExposeFromComponent(&corev1alpha1.Service{
-				ServiceType: tt.serviceType,
-				Annotations: map[string]string{"a": "b"},
-				LoadBalancerService: &corev1alpha1.LoadBalancerService{
-					SourceRanges: corev1alpha1.SourceRanges{"10.0.0.0/8", "192.168.1.100"},
-				},
+			expose := serviceExposeFromComponent(&oecorev1.Service{
+				Type:                     tt.serviceType,
+				Annotations:              map[string]string{"a": "b"},
+				LoadBalancerSourceRanges: oecorev1.SourceRanges{"10.0.0.0/8", "192.168.1.100"},
 			})
 			assert.Equal(t, tt.serviceType, expose.Type)
 			assert.Equal(t, map[string]string{"a": "b"}, expose.Annotations)

@@ -4,12 +4,12 @@ import (
 	"encoding/json"
 	"testing"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
-func engineWithConfiguration(t *testing.T, configuration string) corev1alpha1.ComponentSpec {
+func engineWithConfiguration(t *testing.T, configuration string) oecorev1.ComponentSpec {
 	t.Helper()
 
 	raw, err := json.Marshal(map[string]any{"configuration": configuration})
@@ -17,7 +17,7 @@ func engineWithConfiguration(t *testing.T, configuration string) corev1alpha1.Co
 		t.Fatalf("marshal configuration: %v", err)
 	}
 
-	return corev1alpha1.ComponentSpec{
+	return oecorev1.ComponentSpec{
 		Parameters: &runtime.RawExtension{Raw: raw},
 	}
 }
@@ -25,7 +25,7 @@ func engineWithConfiguration(t *testing.T, configuration string) corev1alpha1.Co
 func TestEngineConfigurationFromComponent_Empty(t *testing.T) {
 	t.Parallel()
 
-	got, err := engineConfigurationFromComponent(corev1alpha1.ComponentSpec{})
+	got, err := engineConfigurationFromComponent(oecorev1.ComponentSpec{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestApplyEngineConfiguration_ClearsWhenUnset(t *testing.T) {
 
 	cluster := &psv1.PerconaServerMySQL{}
 	cluster.Spec.MySQL.Configuration = "max_connections=250"
-	if err := applyEngineConfiguration(cluster, corev1alpha1.ComponentSpec{}); err != nil {
+	if err := applyEngineConfiguration(cluster, oecorev1.ComponentSpec{}); err != nil {
 		t.Fatalf("apply configuration: %v", err)
 	}
 	if cluster.Spec.MySQL.Configuration != "" {

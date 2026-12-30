@@ -1,7 +1,7 @@
 # An instance whose certificate a company CA signs through a cert-manager
 # Issuer, valid for the external name clients use as well, and that rejects
 # clients without TLS. See the README section "Bring your own CA".
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: mydb

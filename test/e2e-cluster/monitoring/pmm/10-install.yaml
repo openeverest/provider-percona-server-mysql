@@ -6,7 +6,7 @@ type: Opaque
 data:
   apiKey: YWJjZGVm
 ---
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringConfig
 metadata:
   name: test-pmm

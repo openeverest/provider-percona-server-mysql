@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	"sigs.k8s.io/yaml"
 
@@ -14,7 +14,7 @@ import (
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
 
-func engineConfigurationFromComponent(engine corev1alpha1.ComponentSpec) (map[string]any, error) {
+func engineConfigurationFromComponent(engine oecorev1.ComponentSpec) (map[string]any, error) {
 	if engine.Parameters == nil || len(engine.Parameters.Raw) == 0 {
 		return nil, nil
 	}
@@ -38,7 +38,7 @@ func engineConfigurationFromComponent(engine corev1alpha1.ComponentSpec) (map[st
 	return mysqlParams, nil
 }
 
-func applyEngineConfiguration(cluster *psv1.PerconaServerMySQL, engine corev1alpha1.ComponentSpec) error {
+func applyEngineConfiguration(cluster *psv1.PerconaServerMySQL, engine oecorev1.ComponentSpec) error {
 	params, err := engineConfigurationFromComponent(engine)
 	if err != nil {
 		return err
@@ -56,7 +56,7 @@ func applyEngineConfiguration(cluster *psv1.PerconaServerMySQL, engine corev1alp
 	return nil
 }
 
-func applyEngineExpose(cluster *psv1.PerconaServerMySQL, engine corev1alpha1.ComponentSpec) {
+func applyEngineExpose(cluster *psv1.PerconaServerMySQL, engine oecorev1.ComponentSpec) {
 	if engine.Service == nil {
 		cluster.Spec.MySQL.ExposePrimary = psv1.ServiceExposeTogglable{}
 		cluster.Spec.MySQL.Expose = psv1.ServiceExposeTogglable{}

@@ -1,8 +1,8 @@
 package provider
 
 import (
-	commonv1alpha1 "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	commonv1 "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	corev1 "k8s.io/api/core/v1"
 )
@@ -24,7 +24,7 @@ func allowAnyLayout(cr *psv1.PerconaServerMySQL) {
 	cr.Spec.Unsafe.AsyncFailoverWithPossibleDataLoss = true
 }
 
-func imageForComponentType(spec *corev1alpha1.ProviderSpec, componentType, version, override string) string {
+func imageForComponentType(spec *oecorev1.ProviderSpec, componentType, version, override string) string {
 	if override != "" {
 		return override
 	}
@@ -57,13 +57,13 @@ func imageForComponentType(spec *corev1alpha1.ProviderSpec, componentType, versi
 	return ""
 }
 
-func serviceExposeFromComponent(svc *corev1alpha1.Service) psv1.ServiceExpose {
+func serviceExposeFromComponent(svc *oecorev1.Service) psv1.ServiceExpose {
 	expose := psv1.ServiceExpose{
-		Type:        svc.ServiceType,
+		Type:        svc.Type,
 		Annotations: svc.Annotations,
 	}
-	if svc.ServiceType == corev1.ServiceTypeLoadBalancer && svc.LoadBalancerService != nil {
-		ranges := svc.LoadBalancerService.SourceRanges.NormalizedSourceRanges()
+	if svc.Type == corev1.ServiceTypeLoadBalancer && svc.LoadBalancerSourceRanges != nil {
+		ranges := svc.LoadBalancerSourceRanges.NormalizedSourceRanges()
 		if len(ranges) > 0 {
 			expose.LoadBalancerSourceRanges = []string(ranges)
 		}
@@ -75,7 +75,7 @@ func serviceExposeFromComponent(svc *corev1alpha1.Service) psv1.ServiceExpose {
 // its replicas (defaultReplicas when unset), resources (none when absent)
 // and scheduling policy (the default for podComponent's pods when absent).
 func componentPodSpec(
-	comp corev1alpha1.ComponentSpec,
+	comp oecorev1.ComponentSpec,
 	image string,
 	defaultReplicas int32,
 	podComponent string,
@@ -97,7 +97,7 @@ func componentPodSpec(
 // anti-affinity defaults. A policy without affinity turns those defaults off
 // (topologyKey "none"): schedulingPolicy is atomic, so {} means no placement
 // rules at all.
-func applySchedulingPolicy(ps *psv1.PodSpec, sp *commonv1alpha1.SchedulingPolicy) {
+func applySchedulingPolicy(ps *psv1.PodSpec, sp *commonv1.SchedulingPolicy) {
 	if sp == nil {
 		return
 	}

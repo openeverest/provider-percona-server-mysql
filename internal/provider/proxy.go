@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
 	"github.com/openeverest/provider-percona-server-mysql/definition/components"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -13,7 +13,7 @@ import (
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
 
-func proxyTypeOf(comp corev1alpha1.ComponentSpec, topology string) string {
+func proxyTypeOf(comp oecorev1.ComponentSpec, topology string) string {
 	if comp.Type != "" {
 		return comp.Type
 	}
@@ -30,7 +30,7 @@ const proxyOptOutWarning = "spec.components[proxy].replicas is 0: the cluster ru
 //
 // replicas: 0 turns it off (with a warning); any other size of at least 1
 // is allowed (see allowAnyLayout).
-func validateProxy(inst *corev1alpha1.Instance) (field.ErrorList, []string) {
+func validateProxy(inst *oecorev1.Instance) (field.ErrorList, []string) {
 	proxy := inst.Spec.Components[common.ComponentProxy]
 	path := field.NewPath("spec", "components").Key(common.ComponentProxy)
 	topology := effectiveTopologyType(inst)
@@ -58,7 +58,7 @@ func validateProxy(inst *corev1alpha1.Instance) (field.ErrorList, []string) {
 // configuration, this is passed through verbatim rather than parsed as a
 // YAML key/value document, since the operator applies it as raw config
 // file content (haproxy.cfg or mysqlrouter.conf).
-func proxyConfigurationFromComponent(proxy corev1alpha1.ComponentSpec) (string, error) {
+func proxyConfigurationFromComponent(proxy oecorev1.ComponentSpec) (string, error) {
 	if proxy.Parameters == nil || len(proxy.Parameters.Raw) == 0 {
 		return "", nil
 	}
@@ -73,7 +73,7 @@ func proxyConfigurationFromComponent(proxy corev1alpha1.ComponentSpec) (string, 
 // applyProxy maps Instance.spec.components.proxy onto the operator CR.
 // HAProxy and Router cannot both be enabled. An absent proxy is deployed as
 // if {}; only replicas: 0 sets unsafeFlags.proxy to run without one.
-func applyProxy(cr *psv1.PerconaServerMySQL, inst *corev1alpha1.Instance, spec *corev1alpha1.ProviderSpec) error {
+func applyProxy(cr *psv1.PerconaServerMySQL, inst *oecorev1.Instance, spec *oecorev1.ProviderSpec) error {
 	proxy := inst.Spec.Components[common.ComponentProxy]
 	if optedOut(proxy) {
 		cr.Spec.Proxy = psv1.ProxySpec{

@@ -114,7 +114,7 @@ spec:
               done
         - wait:
             timeout: 2m
-            apiVersion: core.openeverest.io/v1alpha1
+            apiVersion: core.openeverest.io/v1
             kind: Instance
             name: ps-mon
             for:

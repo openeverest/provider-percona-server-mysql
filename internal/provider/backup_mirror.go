@@ -9,11 +9,11 @@ import (
 	"fmt"
 	"strings"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	apicommon "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	s3class "github.com/openeverest/openeverest/v2/backupstorageclasses/s3"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	apicommon "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	s3class "github.com/openeverest/openeverest/backupstorageclasses/v2/s3"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	"github.com/percona/percona-server-mysql-operator/pkg/naming"
 	corev1 "k8s.io/api/core/v1"
@@ -25,6 +25,7 @@ import (
 	"github.com/openeverest/provider-percona-server-mysql/definition/backupclasses"
 	"github.com/openeverest/provider-percona-server-mysql/definition/backupclasses/ps"
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
+	"github.com/openeverest/provider-percona-server-mysql/internal/openeverestcompat"
 )
 
 // Compile-time interface checks.
@@ -44,7 +45,7 @@ const backupClassName = "ps"
 // Mirror() for operator backup events. Return a Backup CR to create it
 // idempotently, or nil to skip (on-demand backups, missing Instance, or backups
 // when Instance has no backup configuration).
-func (p *Provider) Mirror(ctx context.Context, c client.Client, obj client.Object) (*backupv1alpha1.Backup, error) {
+func (p *Provider) Mirror(ctx context.Context, c client.Client, obj client.Object) (*backupv1.Backup, error) {
 	opBackup, ok := obj.(*psv1.PerconaServerMySQLBackup)
 	if !ok {
 		return nil, fmt.Errorf("unexpected operator backup type %T", obj)
@@ -62,12 +63,12 @@ func (p *Provider) Mirror(ctx context.Context, c client.Client, obj client.Objec
 	// Skip backups that are already owned by an OpenEverest Backup CR
 	// (on-demand backups created by SyncBackup).
 	for _, owner := range opBackup.OwnerReferences {
-		if owner.Controller != nil && *owner.Controller && owner.APIVersion == backupv1alpha1.GroupVersion.String() && owner.Kind == "Backup" {
+		if owner.Controller != nil && *owner.Controller && owner.APIVersion == backupv1.GroupVersion.String() && owner.Kind == "Backup" {
 			return nil, nil
 		}
 	}
 
-	instance := &corev1alpha1.Instance{}
+	instance := &oecorev1.Instance{}
 	if err := c.Get(ctx, client.ObjectKey{Namespace: opBackup.Namespace, Name: opBackup.Spec.ClusterName}, instance); err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, nil
@@ -91,7 +92,7 @@ func (p *Provider) Mirror(ctx context.Context, c client.Client, obj client.Objec
 		return nil, nil
 	}
 
-	return &backupv1alpha1.Backup{
+	return &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      opBackup.Name,
 			Namespace: opBackup.Namespace,
@@ -102,9 +103,9 @@ func (p *Provider) Mirror(ctx context.Context, c client.Client, obj client.Objec
 				UID:        opBackup.UID,
 			}},
 		},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin: backupv1alpha1.BackupOrigin{
-				Type:        backupv1alpha1.BackupOriginTypeInstance,
+		Spec: backupv1.BackupSpec{
+			Origin: backupv1.BackupOrigin{
+				Type:        backupv1.BackupOriginTypeInstance,
 				InstanceRef: &apicommon.ObjectRef{Name: opBackup.Spec.ClusterName},
 			},
 			ClassRef:     apicommon.ObjectRef{Name: instance.Spec.Backup.ClassRef.Name},
@@ -278,7 +279,7 @@ func applyBackupSettings(c *controller.Context, cluster *psv1.PerconaServerMySQL
 // cleared to render. The operator speaks plain S3 to every S3
 // implementation.
 func renderBackupStorage(c *controller.Context, s controller.ResolvedBackupStorage) (*psv1.BackupStorageSpec, error) {
-	s3, _, err := c.BackupStorageS3(s.Storage)
+	s3, _, err := openeverestcompat.BackupStorageS3(c, s.Storage)
 	if err != nil {
 		return nil, err
 	}
@@ -315,11 +316,11 @@ func renderBackupStorage(c *controller.Context, s controller.ResolvedBackupStora
 // scheduleKeep returns the number of backups the operator keeps for the
 // schedule, 0 (keep all) when it sets no retention. The PS operator only
 // supports count-based retention.
-func scheduleKeep(schedule corev1alpha1.InstanceBackupSchedule) (int, error) {
+func scheduleKeep(schedule oecorev1.InstanceBackupSchedule) (int, error) {
 	if schedule.Retention == nil {
 		return 0, nil
 	}
-	if schedule.Retention.Type != corev1alpha1.BackupScheduleRetentionTypeCount {
+	if schedule.Retention.Type != oecorev1.BackupScheduleRetentionTypeCount {
 		return 0, fmt.Errorf("schedule %q: %s retention is not supported by Percona Server for MySQL, use count", schedule.Name, schedule.Retention.Type)
 	}
 	return int(*schedule.Retention.Count), nil
@@ -328,7 +329,7 @@ func scheduleKeep(schedule corev1alpha1.InstanceBackupSchedule) (int, error) {
 // resolveBackupImage resolves the xtrabackup image to use for backups and
 // restores: the version bundle selected on the Instance (components.backup),
 // falling back to the provider's default "backup" componentType version.
-func resolveBackupImage(c *controller.Context, providerSpec *corev1alpha1.ProviderSpec) string {
+func resolveBackupImage(c *controller.Context, providerSpec *oecorev1.ProviderSpec) string {
 	selectedBundle := controller.EffectiveVersionBundleName(providerSpec, c.Instance())
 	if selectedBundle != "" {
 		if bundle, err := controller.ResolveVersionBundle(providerSpec, selectedBundle); err == nil {

@@ -8,9 +8,9 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/v2/api/monitoring/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	monitoringv1 "github.com/openeverest/openeverest/api/v2/monitoring/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 	"github.com/openeverest/provider-percona-server-mysql/definition/backupclasses"
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 
@@ -46,14 +46,14 @@ func New() *Provider {
 			psv1.AddToScheme,
 			// Sync lists MonitoringBindings and the conformance harness's
 			// scheme has only these.
-			monitoringv1alpha1.AddToScheme,
+			monitoringv1.AddToScheme,
 		},
 
 		WatchConfigs: []controller.WatchConfig{
 			controller.WatchOwned(
 				&psv1.PerconaServerMySQL{},
 			),
-			controller.WatchExternal(&backupv1alpha1.Restore{},
+			controller.WatchExternal(&backupv1.Restore{},
 				handler.EnqueueRequestsFromMapFunc(enqueueRestoreInstance()),
 			),
 		},

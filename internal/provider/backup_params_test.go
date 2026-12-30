@@ -13,10 +13,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/yaml"
 
-	backupv1alpha1 "github.com/openeverest/openeverest/v2/api/backup/v1alpha1"
-	apicommon "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	backupv1 "github.com/openeverest/openeverest/api/v2/backup/v1"
+	apicommon "github.com/openeverest/openeverest/api/v2/common/v1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
@@ -33,11 +33,11 @@ func raw(s string) *runtime.RawExtension {
 // generated artifact so they exercise exactly what the provider ships.
 const generatedPSBackupClassPath = "../../charts/provider-percona-server-mysql/generated/backupclasses/ps.yaml"
 
-func loadPSBackupClass(t *testing.T) *backupv1alpha1.BackupClass {
+func loadPSBackupClass(t *testing.T) *backupv1.BackupClass {
 	t.Helper()
 	data, err := os.ReadFile(generatedPSBackupClassPath)
 	require.NoError(t, err)
-	bc := &backupv1alpha1.BackupClass{}
+	bc := &backupv1.BackupClass{}
 	require.NoError(t, yaml.Unmarshal(data, bc))
 	return bc
 }
@@ -102,10 +102,10 @@ func TestValidateRestoreParameters(t *testing.T) {
 func TestValidateBackupScheduleNames(t *testing.T) {
 	t.Parallel()
 
-	schedules := func(storages ...[]corev1alpha1.InstanceBackupSchedule) *corev1alpha1.InstanceBackupSpec {
-		spec := &corev1alpha1.InstanceBackupSpec{Enabled: true, ClassRef: apicommon.ObjectRef{Name: "ps"}}
+	schedules := func(storages ...[]oecorev1.InstanceBackupSchedule) *oecorev1.InstanceBackupSpec {
+		spec := &oecorev1.InstanceBackupSpec{Enabled: true, ClassRef: apicommon.ObjectRef{Name: "ps"}}
 		for _, list := range storages {
-			spec.Storages = append(spec.Storages, corev1alpha1.InstanceBackupStorage{
+			spec.Storages = append(spec.Storages, oecorev1.InstanceBackupStorage{
 				StorageRef: apicommon.ObjectRef{Name: "minio"},
 				Schedules:  list,
 			})
@@ -121,15 +121,15 @@ func TestValidateBackupScheduleNames(t *testing.T) {
 	t.Run("distinct names across storages are valid", func(t *testing.T) {
 		t.Parallel()
 		errs := validateBackupScheduleNames(schedules(
-			[]corev1alpha1.InstanceBackupSchedule{{Name: "nightly-full", Cron: "0 1 * * *"}},
-			[]corev1alpha1.InstanceBackupSchedule{{Name: "nightly-incr", Cron: "0 2 * * *", Parameters: raw(`{"type":"incremental"}`)}},
+			[]oecorev1.InstanceBackupSchedule{{Name: "nightly-full", Cron: "0 1 * * *"}},
+			[]oecorev1.InstanceBackupSchedule{{Name: "nightly-incr", Cron: "0 2 * * *", Parameters: raw(`{"type":"incremental"}`)}},
 		))
 		assert.Empty(t, errs)
 	})
 
 	t.Run("two schedules on the same storage are valid", func(t *testing.T) {
 		t.Parallel()
-		errs := validateBackupScheduleNames(schedules([]corev1alpha1.InstanceBackupSchedule{
+		errs := validateBackupScheduleNames(schedules([]oecorev1.InstanceBackupSchedule{
 			{Name: "weekly-full", Cron: "0 1 * * 0"},
 			{Name: "monthly-full", Cron: "0 1 1 * *"},
 		}))
@@ -139,8 +139,8 @@ func TestValidateBackupScheduleNames(t *testing.T) {
 	t.Run("duplicate schedule name across storages is rejected", func(t *testing.T) {
 		t.Parallel()
 		errs := validateBackupScheduleNames(schedules(
-			[]corev1alpha1.InstanceBackupSchedule{{Name: "nightly", Cron: "0 1 * * *"}},
-			[]corev1alpha1.InstanceBackupSchedule{{Name: "nightly", Cron: "0 2 * * *"}},
+			[]oecorev1.InstanceBackupSchedule{{Name: "nightly", Cron: "0 1 * * *"}},
+			[]oecorev1.InstanceBackupSchedule{{Name: "nightly", Cron: "0 2 * * *"}},
 		))
 		require.Len(t, errs, 1)
 		assert.Equal(t, "spec.backup.storages[1].schedules[0].name", errs[0].Field)
@@ -150,11 +150,11 @@ func TestValidateBackupScheduleNames(t *testing.T) {
 // testContextWithPSBackupClass builds a Context over instance with the real
 // generated "ps" BackupClass registered on the fake client, so
 // c.BackupClassForInstance() resolves it the way the runtime does.
-func testContextWithPSBackupClass(t *testing.T, instance *corev1alpha1.Instance, extra ...client.Object) *controller.Context {
+func testContextWithPSBackupClass(t *testing.T, instance *oecorev1.Instance, extra ...client.Object) *controller.Context {
 	t.Helper()
 	scheme := runtime.NewScheme()
-	require.NoError(t, backupv1alpha1.AddToScheme(scheme))
-	require.NoError(t, corev1alpha1.AddToScheme(scheme))
+	require.NoError(t, backupv1.AddToScheme(scheme))
+	require.NoError(t, oecorev1.AddToScheme(scheme))
 	require.NoError(t, psv1.AddToScheme(scheme))
 
 	bc := loadPSBackupClass(t)
@@ -166,14 +166,14 @@ func testContextWithPSBackupClass(t *testing.T, instance *corev1alpha1.Instance,
 func TestValidateBackupScheduleParameters(t *testing.T) {
 	t.Parallel()
 
-	schedules := func(list ...corev1alpha1.InstanceBackupSchedule) *corev1alpha1.Instance {
-		return &corev1alpha1.Instance{
+	schedules := func(list ...oecorev1.InstanceBackupSchedule) *oecorev1.Instance {
+		return &oecorev1.Instance{
 			ObjectMeta: metav1.ObjectMeta{Name: "ps-prod", Namespace: "everest"},
-			Spec: corev1alpha1.InstanceSpec{
-				Backup: &corev1alpha1.InstanceBackupSpec{
+			Spec: oecorev1.InstanceSpec{
+				Backup: &oecorev1.InstanceBackupSpec{
 					Enabled:  true,
 					ClassRef: apicommon.ObjectRef{Name: "ps"},
-					Storages: []corev1alpha1.InstanceBackupStorage{{
+					Storages: []oecorev1.InstanceBackupStorage{{
 						StorageRef: apicommon.ObjectRef{Name: "minio"},
 						Schedules:  list,
 					}},
@@ -184,7 +184,7 @@ func TestValidateBackupScheduleParameters(t *testing.T) {
 
 	t.Run("no backup config is valid", func(t *testing.T) {
 		t.Parallel()
-		c := testContextWithPSBackupClass(t, &corev1alpha1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "ps-prod", Namespace: "everest"}})
+		c := testContextWithPSBackupClass(t, &oecorev1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "ps-prod", Namespace: "everest"}})
 		errs, err := validateBackupScheduleParameters(c)
 		require.NoError(t, err)
 		assert.Empty(t, errs)
@@ -192,7 +192,7 @@ func TestValidateBackupScheduleParameters(t *testing.T) {
 
 	t.Run("known type is valid", func(t *testing.T) {
 		t.Parallel()
-		c := testContextWithPSBackupClass(t, schedules(corev1alpha1.InstanceBackupSchedule{
+		c := testContextWithPSBackupClass(t, schedules(oecorev1.InstanceBackupSchedule{
 			Name: "nightly", Cron: "0 1 * * *", Parameters: raw(`{"type":"incremental"}`),
 		}))
 		errs, err := validateBackupScheduleParameters(c)
@@ -202,7 +202,7 @@ func TestValidateBackupScheduleParameters(t *testing.T) {
 
 	t.Run("unknown type is rejected", func(t *testing.T) {
 		t.Parallel()
-		c := testContextWithPSBackupClass(t, schedules(corev1alpha1.InstanceBackupSchedule{
+		c := testContextWithPSBackupClass(t, schedules(oecorev1.InstanceBackupSchedule{
 			Name: "nightly", Cron: "0 1 * * *", Parameters: raw(`{"type":"weekly"}`),
 		}))
 		errs, err := validateBackupScheduleParameters(c)
@@ -213,7 +213,7 @@ func TestValidateBackupScheduleParameters(t *testing.T) {
 
 	t.Run("undeclared field is rejected", func(t *testing.T) {
 		t.Parallel()
-		c := testContextWithPSBackupClass(t, schedules(corev1alpha1.InstanceBackupSchedule{
+		c := testContextWithPSBackupClass(t, schedules(oecorev1.InstanceBackupSchedule{
 			Name: "nightly", Cron: "0 1 * * *", Parameters: raw(`{"compress":true}`),
 		}))
 		errs, err := validateBackupScheduleParameters(c)
@@ -226,17 +226,17 @@ func TestValidateBackupScheduleParameters(t *testing.T) {
 func TestSyncRestoreRejectsInvalidParameters(t *testing.T) {
 	t.Parallel()
 
-	instance := &corev1alpha1.Instance{
+	instance := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "ps-prod", Namespace: "everest"},
-		Spec:       corev1alpha1.InstanceSpec{Backup: &corev1alpha1.InstanceBackupSpec{ClassRef: apicommon.ObjectRef{Name: "ps"}}},
+		Spec:       oecorev1.InstanceSpec{Backup: &oecorev1.InstanceBackupSpec{ClassRef: apicommon.ObjectRef{Name: "ps"}}},
 	}
-	restore := &backupv1alpha1.Restore{
+	restore := &backupv1.Restore{
 		ObjectMeta: metav1.ObjectMeta{Name: "r1", Namespace: "everest"},
-		Spec: backupv1alpha1.RestoreSpec{
+		Spec: backupv1.RestoreSpec{
 			InstanceRef: apicommon.ObjectRef{Name: "ps-prod"},
-			DataSource: backupv1alpha1.DataSource{
-				Type:   backupv1alpha1.DataSourceTypeBackup,
-				Backup: &backupv1alpha1.DataSourceBackup{BackupRef: apicommon.ObjectRef{Name: "b1"}},
+			DataSource: backupv1.DataSource{
+				Type:   backupv1.DataSourceTypeBackup,
+				Backup: &backupv1.DataSourceBackup{BackupRef: apicommon.ObjectRef{Name: "b1"}},
 			},
 			Parameters: raw(`{"target":"x"}`),
 		},
@@ -246,7 +246,7 @@ func TestSyncRestoreRejectsInvalidParameters(t *testing.T) {
 	status, err := (&Provider{}).SyncRestore(c, restore)
 
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.RestoreStateFailed, status.State)
+	assert.Equal(t, backupv1.RestoreStateFailed, status.State)
 	assert.Contains(t, status.Message, "spec.parameters: schema validation failed")
 	assert.Contains(t, status.Message, "Additional property target is not allowed")
 }
@@ -254,14 +254,14 @@ func TestSyncRestoreRejectsInvalidParameters(t *testing.T) {
 func TestSyncBackupRejectsInvalidParameters(t *testing.T) {
 	t.Parallel()
 
-	instance := &corev1alpha1.Instance{
+	instance := &oecorev1.Instance{
 		ObjectMeta: metav1.ObjectMeta{Name: "ps-prod", Namespace: "everest"},
-		Spec:       corev1alpha1.InstanceSpec{Backup: &corev1alpha1.InstanceBackupSpec{ClassRef: apicommon.ObjectRef{Name: "ps"}}},
+		Spec:       oecorev1.InstanceSpec{Backup: &oecorev1.InstanceBackupSpec{ClassRef: apicommon.ObjectRef{Name: "ps"}}},
 	}
-	backup := &backupv1alpha1.Backup{
+	backup := &backupv1.Backup{
 		ObjectMeta: metav1.ObjectMeta{Name: "b1", Namespace: "everest"},
-		Spec: backupv1alpha1.BackupSpec{
-			Origin:     backupv1alpha1.BackupOrigin{Type: backupv1alpha1.BackupOriginTypeInstance, InstanceRef: &apicommon.ObjectRef{Name: "ps-prod"}},
+		Spec: backupv1.BackupSpec{
+			Origin:     backupv1.BackupOrigin{Type: backupv1.BackupOriginTypeInstance, InstanceRef: &apicommon.ObjectRef{Name: "ps-prod"}},
 			ClassRef:   apicommon.ObjectRef{Name: "ps"},
 			StorageRef: apicommon.ObjectRef{Name: "minio"},
 			Parameters: raw(`{"type":"weekly"}`),
@@ -272,6 +272,6 @@ func TestSyncBackupRejectsInvalidParameters(t *testing.T) {
 	status, err := (&Provider{}).SyncBackup(c, backup)
 
 	require.NoError(t, err)
-	assert.Equal(t, backupv1alpha1.BackupStateFailed, status.State)
+	assert.Equal(t, backupv1.BackupStateFailed, status.State)
 	assert.Contains(t, status.Message, "spec.parameters: schema validation failed")
 }

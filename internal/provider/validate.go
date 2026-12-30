@@ -8,8 +8,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
@@ -48,7 +48,7 @@ const engineNoMemoryLimitWarning = "spec.components[engine].resources sets no me
 //     because MySQL sizes its buffers from the memory limit; a CPU limit is
 //     never required;
 //   - requests are within limits.
-func validateEngine(inst *corev1alpha1.Instance) (field.ErrorList, []string) {
+func validateEngine(inst *oecorev1.Instance) (field.ErrorList, []string) {
 	engine, ok := inst.Spec.Components[common.ComponentEngine]
 	if !ok {
 		return nil, nil
@@ -79,7 +79,7 @@ func validateEngine(inst *corev1alpha1.Instance) (field.ErrorList, []string) {
 
 // validateRequestsWithinLimits rejects a request above the limit of the
 // same resource, which Kubernetes would reject when creating the pod.
-func validateRequestsWithinLimits(comp corev1alpha1.ComponentSpec, path *field.Path) field.ErrorList {
+func validateRequestsWithinLimits(comp oecorev1.ComponentSpec, path *field.Path) field.ErrorList {
 	if comp.Resources == nil {
 		return nil
 	}

@@ -6,9 +6,9 @@ import (
 	"net/url"
 
 	pmm "github.com/openeverest/monitoring-pmm/api"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/v2/api/monitoring/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/controller"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	monitoringv1 "github.com/openeverest/openeverest/api/v2/monitoring/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/controller"
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 	psv1 "github.com/percona/percona-server-mysql-operator/api/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -32,8 +32,8 @@ func (p *Provider) MonitoringIntegrations() []string {
 // publishes HAProxy's own endpoint and, while the engine pods carry the
 // mysqld_exporter sidecar, the exporter's, each while a pod of its component
 // is ready.
-func (p *Provider) MonitoringSources(c *controller.Context) (*corev1alpha1.MonitoringSources, error) {
-	sources := &corev1alpha1.MonitoringSources{}
+func (p *Provider) MonitoringSources(c *controller.Context) (*oecorev1.MonitoringSources, error) {
+	sources := &oecorev1.MonitoringSources{}
 	cluster := &psv1.PerconaServerMySQL{}
 	if err := c.Get(cluster, c.Name()); err != nil {
 		if apierrors.IsNotFound(err) {
@@ -43,7 +43,7 @@ func (p *Provider) MonitoringSources(c *controller.Context) (*corev1alpha1.Monit
 	}
 
 	if hasMetricsExporter(cluster) && cluster.Status.MySQL.Ready > 0 {
-		sources.Metrics = append(sources.Metrics, corev1alpha1.MetricsEndpoint{
+		sources.Metrics = append(sources.Metrics, oecorev1.MetricsEndpoint{
 			Component: common.ComponentEngine,
 			Kind:      "mysql",
 			PodSelector: map[string]string{
@@ -56,7 +56,7 @@ func (p *Provider) MonitoringSources(c *controller.Context) (*corev1alpha1.Monit
 		})
 	}
 	if cluster.HAProxyEnabled() && cluster.Status.HAProxy.Ready > 0 {
-		sources.Metrics = append(sources.Metrics, corev1alpha1.MetricsEndpoint{
+		sources.Metrics = append(sources.Metrics, oecorev1.MetricsEndpoint{
 			Component: common.ComponentProxy,
 			Kind:      "haproxy",
 			PodSelector: map[string]string{
@@ -74,7 +74,7 @@ func (p *Provider) MonitoringSources(c *controller.Context) (*corev1alpha1.Monit
 // applyMonitoring renders what the Instance's monitoring destinations ask
 // for: PMM from its binding, and the exporter sidecar while a class needs
 // metrics.
-func applyMonitoring(c *controller.Context, cluster *psv1.PerconaServerMySQL, providerSpec *corev1alpha1.ProviderSpec) error {
+func applyMonitoring(c *controller.Context, cluster *psv1.PerconaServerMySQL, providerSpec *oecorev1.ProviderSpec) error {
 	live := &psv1.PerconaServerMySQL{}
 	if err := c.Get(live, c.Name()); err != nil {
 		if !apierrors.IsNotFound(err) {
@@ -122,7 +122,7 @@ func applyPMM(c *controller.Context, cluster, live *psv1.PerconaServerMySQL, req
 			if errors.As(err, new(apierrors.APIStatus)) && !apierrors.IsNotFound(err) {
 				return err
 			}
-			c.SetMonitoringBindingResult(rb.Binding.Name, monitoringv1alpha1.ReasonRenderFailed, err.Error())
+			c.SetMonitoringBindingResult(rb.Binding.Name, monitoringv1.ReasonRenderFailed, err.Error())
 			keepLivePMM(cluster, live)
 			return nil
 		}
@@ -130,7 +130,7 @@ func applyPMM(c *controller.Context, cluster, live *psv1.PerconaServerMySQL, req
 		if err := syncPMMServerToken(c, token, cluster.Spec.SecretsName, internalSecretName); err != nil {
 			return err
 		}
-		c.SetMonitoringBindingResult(rb.Binding.Name, monitoringv1alpha1.ReasonAgentTLSNotVerified,
+		c.SetMonitoringBindingResult(rb.Binding.Name, monitoringv1.ReasonAgentTLSNotVerified,
 			"pmm-client does not verify the PMM server certificate, whatever spec.tls says: the Percona operator always runs it with PMM_AGENT_SERVER_INSECURE_TLS=1")
 		return nil
 	}

@@ -1,6 +1,6 @@
 # The destination is gone: core revokes Accepted and the provider keeps the
 # live rendering until the entry is dropped.
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringBinding
 metadata:
   labels:
@@ -21,7 +21,7 @@ spec:
     serverHost: pmm.example.invalid
     image: percona/pmm-client:3.8.0
 ---
-apiVersion: core.openeverest.io/v1alpha1
+apiVersion: core.openeverest.io/v1
 kind: Instance
 metadata:
   name: test-ps-cluster
