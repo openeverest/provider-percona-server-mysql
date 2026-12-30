@@ -46,10 +46,10 @@ spec:
       try:
         - script:
             content: |
-              # The operator creates <name>-secrets; Sync copies apiKey into pmmservertoken.
+              # The operator creates <name>-credentials; Sync copies apiKey into pmmservertoken.
               for i in $(seq 1 60); do
                 host=$(kubectl get ps.ps.percona.com/ps-mon -n "$NAMESPACE" -o jsonpath='{.spec.pmm.serverHost}' 2>/dev/null || true)
-                token=$(kubectl get secret/ps-mon-secrets -n "$NAMESPACE" -o jsonpath='{.data.pmmservertoken}' 2>/dev/null || true)
+                token=$(kubectl get secret/ps-mon-credentials -n "$NAMESPACE" -o jsonpath='{.data.pmmservertoken}' 2>/dev/null || true)
                 if [ "$host" = "pmm.example.invalid" ] && [ "$token" = "YWJjZGVm" ]; then
                   exit 0
                 fi
@@ -57,7 +57,7 @@ spec:
               done
               echo "PMM spec or pmmservertoken was not applied" >&2
               kubectl -n "$NAMESPACE" get ps.ps.percona.com/ps-mon -o yaml || true
-              kubectl -n "$NAMESPACE" get secret/ps-mon-secrets -o yaml || true
+              kubectl -n "$NAMESPACE" get secret/ps-mon-credentials -o yaml || true
               exit 1
         - assert:
             file: 20-assert.yaml
@@ -85,7 +85,7 @@ spec:
             content: |
               kubectl annotate monitoringconfig/test-pmm -n "$NAMESPACE" test.openeverest.io/reconcile="$(date +%s)" --overwrite
               for i in $(seq 1 30); do
-                token=$(kubectl get secret/ps-mon-secrets -n "$NAMESPACE" -o jsonpath='{.data.pmmservertoken}' 2>/dev/null || true)
+                token=$(kubectl get secret/ps-mon-credentials -n "$NAMESPACE" -o jsonpath='{.data.pmmservertoken}' 2>/dev/null || true)
                 if [ "$token" = "YXNkZmcxMjM=" ]; then
                   exit 0
                 fi

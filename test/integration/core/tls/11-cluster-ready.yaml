@@ -1,10 +1,10 @@
 ---
 # Create the credentials secret so the Instance can reach Ready.
-# The provider reads root from <name>-secrets (spec.secretsName).
+# The provider reads root from <name>-credentials (spec.secretsName).
 apiVersion: v1
 kind: Secret
 metadata:
-  name: test-ps-tls-secrets
+  name: test-ps-tls-credentials
 type: Opaque
 stringData:
   root: test-password

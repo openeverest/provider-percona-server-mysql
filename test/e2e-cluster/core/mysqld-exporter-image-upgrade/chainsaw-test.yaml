@@ -105,7 +105,7 @@ spec:
                         "args": ["--mysqld.address=127.0.0.1:3306", "--mysqld.username=monitor"],
                         "env": [{
                           "name": "MYSQLD_EXPORTER_PASSWORD",
-                          "valueFrom": {"secretKeyRef": {"name": "ps-expimg-secrets", "key": "monitor"}}
+                          "valueFrom": {"secretKeyRef": {"name": "ps-expimg-credentials", "key": "monitor"}}
                         }],
                         "ports": [{"name": "metrics", "containerPort": 9104, "protocol": "TCP"}]
                       }

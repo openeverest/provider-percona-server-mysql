@@ -33,7 +33,7 @@ PMM monitoring is covered by `monitoring/pmm`. The provider renders a pmm
 Instance monitoring destination entry (`spec.monitoring.destinations[]`) onto
 `PerconaServerMySQL.spec.pmm` through a `MonitoringBinding`, and copies the
 destination's token into the users secret as `pmmservertoken`. Integration
-tests pre-create `<name>-secrets` because the operator is scaled to 0. The e2e
+tests pre-create `<name>-credentials` because the operator is scaled to 0. The e2e
 suite lets the operator create that secret.
 
 ## Running locally
