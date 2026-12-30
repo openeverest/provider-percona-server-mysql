@@ -22,6 +22,10 @@ spec:
         requests:
           cpu: 600m
           memory: 1Gi
+    # Async without Orchestrator, as this test was written for: an absent
+    # orchestrator is now deployed with its defaults.
+    orchestrator:
+      replicas: 0
     proxy:
       type: haproxy
       replicas: 1

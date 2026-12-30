@@ -10,59 +10,53 @@ import (
 	"github.com/openeverest/provider-percona-server-mysql/internal/common"
 )
 
-const defaultOrchestratorSize int32 = 3
+// orchestratorOptOutWarning is the admission warning for replicas: 0.
+const orchestratorOptOutWarning = "spec.components[orchestrator].replicas is 0: the async cluster runs without Orchestrator, so it has no automatic failover, which the Percona operator treats as unsafe"
 
-// validateOrchestrator mirrors the operator's OrchestratorEnabled() rules:
-//   - group-replication: orchestrator is ignored (never used)
-//   - async: the component may be omitted only because applyOrchestrator will
-//     set unsafeFlags.orchestrator; when present, size must be >= 1.
+// validateOrchestrator checks the async orchestrator, which is deployed with
+// its defaults when absent. On group replication it is never used, and the
+// runtime rejects it because the topology has no such component.
 //
-// Any size of at least 1 is allowed (see allowAnyLayout).
-func validateOrchestrator(inst *corev1alpha1.Instance) field.ErrorList {
-	if effectiveTopologyType(inst) == common.TopologyGroupReplication {
-		return nil
+// replicas: 0 turns it off (with a warning); any other size of at least 1
+// is allowed (see allowAnyLayout).
+func validateOrchestrator(inst *corev1alpha1.Instance) (field.ErrorList, []string) {
+	if effectiveTopologyType(inst) != common.TopologyAsync {
+		return nil, nil
 	}
-
-	orch, enabled := inst.Spec.Components[common.ComponentOrchestrator]
-	if !enabled {
-		return nil
+	orch := inst.Spec.Components[common.ComponentOrchestrator]
+	path := field.NewPath("spec", "components").Key(common.ComponentOrchestrator)
+	if orch.Replicas != nil && *orch.Replicas < 0 {
+		return field.ErrorList{field.Invalid(path.Child("replicas"), *orch.Replicas, "must be 0 (no Orchestrator) or more")}, nil
 	}
-
-	if orch.Replicas != nil && *orch.Replicas < 1 {
-		return field.ErrorList{field.Invalid(
-			field.NewPath("spec", "components").Key(common.ComponentOrchestrator).Child("replicas"),
-			*orch.Replicas, "must be at least 1",
-		)}
+	if optedOut(orch) {
+		return nil, []string{orchestratorOptOutWarning}
 	}
-	return nil
+	return validateRequestsWithinLimits(orch, path), nil
 }
 
-// applyOrchestrator maps Instance.spec.components.orchestrator onto the operator CR
-// the same way PerconaServerMySQL.OrchestratorEnabled() interprets the CR:
+// applyOrchestrator maps Instance.spec.components.orchestrator onto the
+// operator CR the way PerconaServerMySQL.OrchestratorEnabled() reads it:
 //
 //	if GR: always off (component is ignored)
 //	if async && !unsafe.Orchestrator: always on
 //	else: Spec.Orchestrator.Enabled
 //
-// Omitting the component on async is how the Instance API requests disable, so
-// we set unsafeFlags.orchestrator. Image comes from the version catalog unless
-// the user overrides ComponentSpec.Image.
+// On async, an absent orchestrator is deployed as if {}, and only
+// replicas: 0 sets unsafeFlags.orchestrator to run without one. Image comes
+// from the version catalog unless the user overrides ComponentSpec.Image.
 func applyOrchestrator(cr *psv1.PerconaServerMySQL, inst *corev1alpha1.Instance, spec *corev1alpha1.ProviderSpec) error {
 	topology := effectiveTopologyType(inst)
-	if topology == common.TopologyGroupReplication {
+	if topology != common.TopologyAsync {
 		cr.Spec.Orchestrator = psv1.OrchestratorSpec{Enabled: false}
 		cr.Spec.Unsafe.Orchestrator = false
 		cr.Spec.Toolkit = nil
 		return nil
 	}
 
-	orch, enabled := inst.Spec.Components[common.ComponentOrchestrator]
-	if !enabled {
-		// Async without orchestrator is only legal with the unsafe flag.
+	orch := inst.Spec.Components[common.ComponentOrchestrator]
+	if optedOut(orch) {
 		cr.Spec.Orchestrator = psv1.OrchestratorSpec{Enabled: false}
-		if topology == common.TopologyAsync {
-			cr.Spec.Unsafe.Orchestrator = true
-		}
+		cr.Spec.Unsafe.Orchestrator = true
 		return applyToolkit(cr, spec, topology)
 	}
 
@@ -73,7 +67,7 @@ func applyOrchestrator(cr *psv1.PerconaServerMySQL, inst *corev1alpha1.Instance,
 
 	out := psv1.OrchestratorSpec{
 		Enabled: true,
-		PodSpec: componentPodSpec(orch, image, defaultOrchestratorSize),
+		PodSpec: componentPodSpec(orch, image, defaultOrchestratorReplicas, podComponentOrchestrator),
 	}
 	if orch.Service != nil {
 		out.Expose = serviceExposeFromComponent(orch.Service)

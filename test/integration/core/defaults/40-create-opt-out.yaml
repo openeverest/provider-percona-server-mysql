@@ -1,0 +1,17 @@
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: defaults-opt-out
+spec:
+  providerRef:
+    name: percona-server-mysql
+  topology:
+    type: async
+  components:
+    engine:
+      storage:
+        size: 25Gi
+    orchestrator:
+      replicas: 0
+    proxy:
+      replicas: 0

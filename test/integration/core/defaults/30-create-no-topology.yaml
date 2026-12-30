@@ -1,0 +1,11 @@
+apiVersion: core.openeverest.io/v1alpha1
+kind: Instance
+metadata:
+  name: defaults-no-topology
+spec:
+  providerRef:
+    name: percona-server-mysql
+  components:
+    engine:
+      storage:
+        size: 25Gi

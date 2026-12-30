@@ -22,7 +22,7 @@ spec:
         size: 25Gi
     orchestrator:
       type: orchestrator
-      replicas: 0
+      replicas: -1
     proxy:
       type: haproxy
       replicas: 1
